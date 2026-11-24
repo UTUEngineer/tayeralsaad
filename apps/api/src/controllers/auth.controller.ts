@@ -10,7 +10,7 @@ import { HttpError } from '../utils/httpError.js';
 
 export const requestOtpController = asyncHandler(async (req: Request, res: Response) => {
   const normalized = normalizePhone(req.body.phone);
-  const otp = requestOtp(normalized, req.logger);
+  const otp = await requestOtp(normalized, req.logger);
   req.logger.debug({ phone: normalized }, '[auth] OTP requested');
   sendOk(res, {
     expiresIn: otp.expiresIn,
@@ -20,7 +20,7 @@ export const requestOtpController = asyncHandler(async (req: Request, res: Respo
 
 export const verifyOtpController = asyncHandler(async (req: Request, res: Response) => {
   const normalized = normalizePhone(req.body.phone);
-  const okConsumed = consumeOtp(normalized, req.body.code);
+  const okConsumed = await consumeOtp(normalized, req.body.code);
   if (!okConsumed) {
     throw new HttpError(
       400,

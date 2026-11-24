@@ -56,6 +56,10 @@ const envSchema = z
     WHATSAPP_ACCESS_TOKEN: z.string().optional(),
     WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
     WHATSAPP_CLOUD_API_VERSION: z.string().default('v21.0'),
+    /** Approved Meta AUTHENTICATION template used to deliver login OTPs (e.g. "tayr_login_otp"). */
+    WHATSAPP_OTP_TEMPLATE_NAME: z.string().optional(),
+    /** Language code the OTP template was approved in (e.g. "ar", "en_US"). */
+    WHATSAPP_OTP_TEMPLATE_LANG: z.string().default('ar'),
     /** Webhook verification (GET). */
     WHATSAPP_VERIFY_TOKEN: z.string().optional(),
     META_APP_SECRET: z.string().optional(),
@@ -84,6 +88,13 @@ const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['JWT_REFRESH_SECRET'],
           message: 'JWT_REFRESH_SECRET must differ from JWT_ACCESS_SECRET.',
+        });
+      }
+      if (val.ADMIN_PASSWORD === 'admin123456' || PLACEHOLDER_SECRET.test(val.ADMIN_PASSWORD)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ADMIN_PASSWORD'],
+          message: 'ADMIN_PASSWORD must be changed from the default demo password in production.',
         });
       }
     }

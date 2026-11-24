@@ -13,3 +13,4 @@ web-build
 *.jks
 PLAYSTORE-UPLOAD-KEY-*.jks
 keystore.properties
+.vercel
