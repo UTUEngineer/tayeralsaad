@@ -7,6 +7,7 @@ import { formatDate } from "@tayralsaad/utils";
 
 import { TrackingMap } from "@/components/shared/TrackingMap";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { OrderQRCode } from "@/features/orders/components";
 import type { DriverLocationEvt } from "@/lib/realtime/usePublicShipmentRealtime";
 import { usePublicShipmentRealtime } from "@/lib/realtime/usePublicShipmentRealtime";
 import { fetchPublicTracking, type PublicTrackingPayload } from "@/lib/api/track";
@@ -116,6 +117,27 @@ export default function PublicTrackPage() {
               dropCoords={data.dropoffLocation ?? undefined}
               driverCoords={driverSpot}
             />
+
+            <section className="rounded-xl border bg-card p-5 shadow-sm">
+              <h2 className="mb-4 text-center text-sm font-bold text-foreground">
+                ملصق الشحنة ورمز الـ QR (قابل للطباعة)
+              </h2>
+              <OrderQRCode
+                order={{
+                  id: data.shipmentId || trackingCode.trim().toUpperCase(),
+                  trackingCode: (data.trackingCode || trackingCode).trim().toUpperCase(),
+                  status: data.status,
+                  price: 0,
+                  receiverName: data.receiver?.firstName || "المستلم",
+                  receiverPhone: "",
+                  dropAddress: data.dropoffCity || "",
+                  pickupAddress: data.pickupCity || "",
+                  city: { name: data.dropoffCity || data.pickupCity || "بغداد" },
+                  sender: { name: "طير السعد" },
+                }}
+                size={150}
+              />
+            </section>
 
             <section className="rounded-xl border bg-card p-4">
               <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
