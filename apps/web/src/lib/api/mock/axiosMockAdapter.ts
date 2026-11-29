@@ -146,7 +146,26 @@ export function handleMockRequest(
 
   // 8. Shipments Mine
   if (method === "GET" && normPath === "/shipments/mine") {
-    return ok({ items: [], total: 0 });
+    const now = new Date().toISOString();
+    const sample = {
+      _id: "s_mock_436",
+      trackingCode: "TS-000436",
+      status: "in_transit",
+      senderId: currentMockUser.id,
+      driverId: null,
+      pickup: { city: "baghdad", area: "الكرادة", location: { lat: 33.3152, lng: 44.3661 } },
+      dropoff: { city: "baghdad", area: "المنصور", location: { lat: 33.325, lng: 44.33 } },
+      receiver: { name: "أحمد علي", phone: "+9647701234567" },
+      package: { type: "small", weightTier: "light" },
+      service: "standard",
+      notes: "يرجى الاتصال قبل الوصول بـ 10 دقائق",
+      pricing: { base: 3000, distance: 2000, surcharge: 0, surge: 0, total: 25000, driverPayout: 4000 },
+      payment: { method: "cash_on_delivery", status: "pending" },
+      statusHistory: [{ status: "pending", at: now }],
+      createdAt: now,
+      updatedAt: now,
+    };
+    return ok({ items: [sample], total: 1 });
   }
 
   // 9. Shipments Quote

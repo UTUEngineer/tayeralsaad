@@ -28,7 +28,28 @@ export type PublicTrackingPayload = {
 };
 
 export async function fetchPublicTracking(trackingCode: string): Promise<PublicTrackingPayload> {
-  const code = encodeURIComponent(trackingCode.trim().toUpperCase());
+  const normalized = trackingCode.trim().toUpperCase();
+  if (env.VITE_USE_MOCKS) {
+    const now = new Date().toISOString();
+    return {
+      shipmentId: "s_mock_436",
+      trackingCode: normalized,
+      status: "in_transit",
+      pickupCity: "بغداد - الكرادة",
+      pickupLocation: { lat: 33.3152, lng: 44.3661 },
+      dropoffCity: "بغداد - المنصور",
+      dropoffLocation: { lat: 33.325, lng: 44.33 },
+      receiver: { firstName: "أحمد علي" },
+      etaMinutes: 18,
+      statusHistory: [
+        { status: "in_transit", at: now },
+        { status: "picked_up", at: now },
+        { status: "assigned", at: now },
+        { status: "pending", at: now },
+      ],
+    };
+  }
+  const code = encodeURIComponent(normalized);
   const res = await fetch(`${env.VITE_API_URL}/track/${code}`);
   const json = (await res.json()) as unknown;
   if (!res.ok) {
