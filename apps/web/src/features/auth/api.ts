@@ -49,22 +49,30 @@ function unwrapOk<T>(body: unknown): T {
   return b.data;
 }
 
-export async function loginApi(body: LoginInput): Promise<AuthResponse> {
-  const phone = body.phone.trim();
+export async function requestOtpApi(phone: string): Promise<{ expiresIn: number; devCode?: string }> {
   const requestRes = await apiRequestUnchecked<unknown>({
     method: "POST",
     url: "/auth/otp/request",
-    data: { phone },
+    data: { phone: phone.trim() },
   });
-  const requestData = unwrapOk<{ devCode?: string }>(requestRes);
-  const code = requestData.devCode;
-  if (!code) {
-    throw new Error("OTP code not available in this environment. Use mobile OTP flow.");
-  }
+  return unwrapOk<{ expiresIn: number; devCode?: string }>(requestRes);
+}
+
+export async function verifyOtpApi(params: {
+  phone: string;
+  code: string;
+  name?: string;
+  role?: "SENDER" | "DRIVER";
+}): Promise<AuthResponse> {
   const verifyRes = await apiRequestUnchecked<unknown>({
     method: "POST",
     url: "/auth/otp/verify",
-    data: { phone, code },
+    data: {
+      phone: params.phone.trim(),
+      code: params.code.trim(),
+      ...(params.name ? { name: params.name.trim() } : {}),
+      ...(params.role ? { role: params.role.toLowerCase() } : {}),
+    },
   });
   const verifyData = unwrapOk<{
     user: BackendUser;
@@ -78,38 +86,35 @@ export async function loginApi(body: LoginInput): Promise<AuthResponse> {
   });
 }
 
-export async function registerApi(body: RegisterInput): Promise<AuthResponse> {
-  const phone = body.phone.trim();
-  const requestRes = await apiRequestUnchecked<unknown>({
+export async function logoutApi(): Promise<void> {
+  await apiRequestUnchecked<unknown>({
     method: "POST",
-    url: "/auth/otp/request",
-    data: { phone },
+    url: "/auth/logout",
   });
-  const requestData = unwrapOk<{ devCode?: string }>(requestRes);
+}
+
+export async function loginApi(body: LoginInput): Promise<AuthResponse> {
+  const phone = body.phone.trim();
+  const requestData = await requestOtpApi(phone);
   const code = requestData.devCode;
   if (!code) {
-    throw new Error("OTP code not available in this environment. Use mobile OTP flow.");
+    throw new Error("OTP_REQUIRED");
   }
-  const verifyRes = await apiRequestUnchecked<unknown>({
-    method: "POST",
-    url: "/auth/otp/verify",
-    data: {
-      name: body.name,
-      phone,
-      code,
-      // API honors role only for brand-new signups; existing accounts keep theirs.
-      role: body.role.toLowerCase(),
-    },
-  });
-  const verifyData = unwrapOk<{
-    user: BackendUser;
-    accessToken: string;
-    refreshToken: string;
-  }>(verifyRes);
-  return authResponseSchema.parse({
-    user: mapBackendUser(verifyData.user),
-    accessToken: verifyData.accessToken,
-    refreshToken: verifyData.refreshToken,
+  return verifyOtpApi({ phone, code });
+}
+
+export async function registerApi(body: RegisterInput): Promise<AuthResponse> {
+  const phone = body.phone.trim();
+  const requestData = await requestOtpApi(phone);
+  const code = requestData.devCode;
+  if (!code) {
+    throw new Error("OTP_REQUIRED");
+  }
+  return verifyOtpApi({
+    phone,
+    code,
+    name: body.name,
+    role: body.role,
   });
 }
 

@@ -147,6 +147,7 @@ function DriverNavLinks({ onNavigate }: { onNavigate?: () => void }) {
 function DashboardSidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const { auth, logout } = useAuth();
   const [health, setHealth] = useState<HealthResponse | null>(null);
 
@@ -165,7 +166,15 @@ function DashboardSidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const dbOk = health?.ok && health.db === "up";
   const isAdmin = isAdminRole(auth?.user.role);
   const isDriver = isDriverRole(auth?.user.role);
-  const isSender = isSenderRole(auth?.user.role);
+  const activeView: "admin" | "driver" | "sender" = isAdmin
+    ? location.pathname.startsWith("/dashboard/driver")
+      ? "driver"
+      : location.pathname.startsWith("/dashboard/sender")
+        ? "sender"
+        : "admin"
+    : isDriver
+      ? "driver"
+      : "sender";
 
   const roleLabel = isAdmin
     ? t("admin.shell.roleLabelAdmin")
@@ -255,31 +264,59 @@ function DashboardSidebarBody({ onNavigate }: { onNavigate?: () => void }) {
       ) : null}
       {isAdmin ? (
         <div className="space-y-3">
-          <AdminNavLinks onNavigate={onNavigate} />
-          <Separator className="my-3" />
-          <div className="rounded-lg bg-muted/50 p-2">
-            <p className="mb-1.5 px-1 text-[0.7rem] font-semibold uppercase tracking-wider text-muted-foreground">
-              معاينة الواجهات (Views)
+          <div className="rounded-lg bg-muted/60 p-1.5">
+            <p className="mb-1.5 px-1 text-[0.68rem] font-semibold uppercase tracking-wider text-muted-foreground">
+              التبديل بين اللوحات
             </p>
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-3 gap-1">
               <Link
-                to="/dashboard/driver"
-                className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-background hover:text-foreground"
+                to="/dashboard/admin"
+                className={cn(
+                  "flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
+                  activeView === "admin"
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-background hover:text-foreground",
+                )}
                 onClick={onNavigate}
               >
-                <Truck className="h-3.5 w-3.5" />
+                <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
+                <span>الإدارة</span>
+              </Link>
+              <Link
+                to="/dashboard/driver"
+                className={cn(
+                  "flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
+                  activeView === "driver"
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-background hover:text-foreground",
+                )}
+                onClick={onNavigate}
+              >
+                <Truck className="h-3.5 w-3.5 shrink-0" />
                 <span>السائق</span>
               </Link>
               <Link
                 to="/dashboard/sender"
-                className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-background hover:text-foreground"
+                className={cn(
+                  "flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
+                  activeView === "sender"
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-background hover:text-foreground",
+                )}
                 onClick={onNavigate}
               >
-                <Package className="h-3.5 w-3.5" />
+                <Package className="h-3.5 w-3.5 shrink-0" />
                 <span>المرسل</span>
               </Link>
             </div>
           </div>
+          {activeView === "admin" ? (
+            <AdminNavLinks onNavigate={onNavigate} />
+          ) : activeView === "driver" ? (
+            <DriverNavLinks onNavigate={onNavigate} />
+          ) : (
+            <SenderNavLinks onNavigate={onNavigate} />
+          )}
         </div>
       ) : isDriver ? (
         <DriverNavLinks onNavigate={onNavigate} />
@@ -402,7 +439,7 @@ export function DashboardLayout() {
               </Button>
               {isSender && FEATURES.notifications ? <NotificationBell /> : null}
             </div>
-            {isAdmin ? <AdminShellBreadcrumbs /> : null}
+            {isAdmin && location.pathname.startsWith("/dashboard/admin") ? <AdminShellBreadcrumbs /> : null}
             <Outlet />
           </main>
         </div>

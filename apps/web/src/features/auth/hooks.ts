@@ -3,14 +3,23 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import i18n from "@/i18n/config";
-import { adminLoginApi, fetchMeApi, loginApi, refreshTokens, registerApi } from "@/features/auth/api";
-import type { LoginInput, MeUser, RegisterInput } from "@/features/auth/schemas";
+import {
+  adminLoginApi,
+  fetchMeApi,
+  loginApi,
+  logoutApi,
+  refreshTokens,
+  registerApi,
+  requestOtpApi,
+  verifyOtpApi,
+} from "@/features/auth/api";
+import type { AuthResponse, LoginInput, MeUser, RegisterInput } from "@/features/auth/schemas";
 import { useAuthStore } from "@/features/auth/store";
 import { ME_KEY } from "@/features/auth/keys";
 import { disconnectRealtime } from "@/lib/realtime/socket";
 import { toDashboardRole } from "@/lib/role";
 
-function dashboardPathForRole(role: string): string {
+export function dashboardPathForRole(role: string): string {
   switch (toDashboardRole(role)) {
     case "ADMIN":
       return "/dashboard/admin";
@@ -20,6 +29,20 @@ function dashboardPathForRole(role: string): string {
     default:
       return "/dashboard/sender";
   }
+}
+
+function applyAuthSuccess(
+  qc: ReturnType<typeof useQueryClient>,
+  setSession: (r: AuthResponse, user?: MeUser | null) => void,
+  navigate: ReturnType<typeof useNavigate>,
+  data: AuthResponse,
+  toastKey: string,
+) {
+  const meUser: MeUser = { ...data.user, city: null, wallet: null };
+  setSession(data, meUser);
+  qc.setQueryData(ME_KEY, meUser);
+  toast.success(i18n.t(toastKey));
+  navigate(dashboardPathForRole(data.user.role), { replace: true });
 }
 
 export function useMe(enabled: boolean) {
@@ -38,6 +61,40 @@ export function useMe(enabled: boolean) {
   });
 }
 
+export function useAdminLogin() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const setSession = useAuthStore((s) => s.setSession);
+
+  return useMutation({
+    mutationFn: (input: { email: string; password: string }) =>
+      adminLoginApi(input.email, input.password),
+    onSuccess: (data) => applyAuthSuccess(qc, setSession, navigate, data, "toasts.signedIn"),
+  });
+}
+
+export function useRequestOtp() {
+  return useMutation({
+    mutationFn: (phone: string) => requestOtpApi(phone),
+  });
+}
+
+export function useVerifyOtp(toastKey = "toasts.signedIn") {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const setSession = useAuthStore((s) => s.setSession);
+
+  return useMutation({
+    mutationFn: (params: {
+      phone: string;
+      code: string;
+      name?: string;
+      role?: "SENDER" | "DRIVER";
+    }) => verifyOtpApi(params),
+    onSuccess: (data) => applyAuthSuccess(qc, setSession, navigate, data, toastKey),
+  });
+}
+
 export function useLogin() {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -50,12 +107,7 @@ export function useLogin() {
       input.phone.includes("@")
         ? adminLoginApi(input.phone, input.password)
         : loginApi(input),
-    onSuccess: async (data) => {
-      setSession(data);
-      await qc.invalidateQueries({ queryKey: ME_KEY });
-      toast.success(i18n.t("toasts.signedIn"));
-      navigate(dashboardPathForRole(data.user.role), { replace: true });
-    },
+    onSuccess: (data) => applyAuthSuccess(qc, setSession, navigate, data, "toasts.signedIn"),
   });
 }
 
@@ -66,12 +118,7 @@ export function useRegister() {
 
   return useMutation({
     mutationFn: (input: RegisterInput) => registerApi(input),
-    onSuccess: async (data) => {
-      setSession(data);
-      await qc.invalidateQueries({ queryKey: ME_KEY });
-      toast.success(i18n.t("toasts.accountCreated"));
-      navigate(dashboardPathForRole(data.user.role), { replace: true });
-    },
+    onSuccess: (data) => applyAuthSuccess(qc, setSession, navigate, data, "toasts.accountCreated"),
   });
 }
 
@@ -81,6 +128,7 @@ export function useLogout() {
 
   return useMutation({
     mutationFn: async () => {
+      await logoutApi().catch(() => {});
       clearAuth();
       disconnectRealtime();
       qc.clear();

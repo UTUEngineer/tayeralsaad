@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { fetchMeApi } from "@/features/auth/api";
+import { fetchMeApi, logoutApi } from "@/features/auth/api";
 import { ME_KEY } from "@/features/auth/keys";
 import type { AuthResponse, MeUser } from "@/features/auth/schemas";
 import { migrateLegacyAuthSession, useAuthStore } from "@/features/auth/store";
@@ -72,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     accessToken && refreshToken && user ? { accessToken, refreshToken, user } : null;
 
   const logout = useCallback(() => {
+    void logoutApi().catch(() => {});
     useAuthStore.getState().clearAuth();
     disconnectRealtime();
     void queryClient.clear();
