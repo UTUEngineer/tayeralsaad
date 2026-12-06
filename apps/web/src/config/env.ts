@@ -4,8 +4,8 @@ import { z } from "zod";
  * Application environment configuration and fallback handlers.
  */
 
-const DEFAULT_PROD_API_URL = "https://tayeralsaad2-n8sq37t1.b4a.run/api/v1";
-const DEFAULT_PROD_WS_URL = "wss://tayeralsaad2-n8sq37t1.b4a.run";
+const DEFAULT_PROD_API_URL = "https://tayeralsaad2-qxsugap6.b4a.run/api/v1";
+const DEFAULT_PROD_WS_URL = "wss://tayeralsaad2-qxsugap6.b4a.run";
 
 function defaultWsUrl(apiUrl: string): string {
   try {
