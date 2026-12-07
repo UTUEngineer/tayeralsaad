@@ -65,7 +65,7 @@ export async function requestOtp(phone: string, logger?: Logger): Promise<OtpIss
   }
 
   const code = otpGenerator();
-  const ttlMs = isProd ? 60_000 : 5 * 60_000;
+  const ttlMs = 5 * 60_000;
   await savePendingOtp(phone, { code, expiresAt: Date.now() + ttlMs, attempts: 0 }, ttlMs);
 
   if (whatsappReady) {

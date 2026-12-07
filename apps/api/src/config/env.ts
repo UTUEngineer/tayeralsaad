@@ -54,12 +54,12 @@ const envSchema = z
     WEB_PUBLIC_URL: z.string().url().default('http://localhost:5173'),
     /** Meta WhatsApp Cloud API (optional; worker skips sends if unset). */
     WHATSAPP_ACCESS_TOKEN: z.string().optional(),
-    WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().default('1473853012476768'),
     WHATSAPP_CLOUD_API_VERSION: z.string().default('v21.0'),
-    /** Approved Meta AUTHENTICATION template used to deliver login OTPs (e.g. "tayr_login_otp"). */
-    WHATSAPP_OTP_TEMPLATE_NAME: z.string().optional(),
-    /** Language code the OTP template was approved in (e.g. "ar", "en_US"). */
-    WHATSAPP_OTP_TEMPLATE_LANG: z.string().default('ar'),
+    /** Approved Meta AUTHENTICATION template used to deliver login OTPs (e.g. "tayer_alsaad"). */
+    WHATSAPP_OTP_TEMPLATE_NAME: z.string().default('tayer_alsaad'),
+    /** Language code the OTP template was approved in (e.g. "en", "ar", "en_US"). */
+    WHATSAPP_OTP_TEMPLATE_LANG: z.string().default('en'),
     /** Webhook verification (GET). */
     WHATSAPP_VERIFY_TOKEN: z.string().optional(),
     META_APP_SECRET: z.string().optional(),
