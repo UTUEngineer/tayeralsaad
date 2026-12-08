@@ -15,11 +15,13 @@ export function isWhatsAppConfigured(env: Env): boolean {
   return Boolean(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
 }
 
-/** POST a message payload to the Cloud API. Returns true on 2xx. Never throws. */
-async function postWhatsAppMessage(env: Env, payload: Record<string, unknown>): Promise<boolean> {
+type WhatsAppPostResult = { ok: boolean; status?: number; code?: number; message?: string };
+
+/** POST a message payload to the Cloud API. Never throws. */
+async function postWhatsAppMessage(env: Env, payload: Record<string, unknown>): Promise<WhatsAppPostResult> {
   const token = env.WHATSAPP_ACCESS_TOKEN;
   const pnid = env.WHATSAPP_PHONE_NUMBER_ID;
-  if (!token || !pnid) return false;
+  if (!token || !pnid) return { ok: false, message: 'WhatsApp credentials missing' };
 
   const url = `https://graph.facebook.com/${encodeURIComponent(env.WHATSAPP_CLOUD_API_VERSION)}/${encodeURIComponent(pnid)}/messages`;
   try {
@@ -36,23 +38,24 @@ async function postWhatsAppMessage(env: Env, payload: Record<string, unknown>): 
 
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) {
-      const err = typeof json?.error === 'object' ? (json.error as { message?: string }) : {};
-      console.warn('[whatsapp]', res.status, err?.message ?? JSON.stringify(json));
-      return false;
+      const err = typeof json?.error === 'object' ? (json.error as { code?: number; message?: string }) : {};
+      console.warn('[whatsapp]', res.status, err?.code ?? '', err?.message ?? JSON.stringify(json));
+      return { ok: false, status: res.status, code: err?.code, message: err?.message };
     }
-    return true;
+    return { ok: true, status: res.status };
   } catch (e) {
     console.warn('[whatsapp] network error', e);
-    return false;
+    return { ok: false, message: e instanceof Error ? e.message : 'network error' };
   }
 }
 
 export async function sendWhatsAppText(env: Env, toPhoneDigitsOnly: string, body: string): Promise<boolean> {
-  return postWhatsAppMessage(env, {
+  const res = await postWhatsAppMessage(env, {
     to: toPhoneDigitsOnly,
     type: 'text',
     text: { preview_url: true, body },
   });
+  return res.ok;
 }
 
 /**
@@ -60,9 +63,7 @@ export async function sendWhatsAppText(env: Env, toPhoneDigitsOnly: string, body
  * (category AUTHENTICATION, "Copy code" button). Business-initiated messages to
  * users outside the 24h window MUST use a template — plain text will be rejected.
  *
- * Template shape expected (Meta's standard auth template):
- *   body:   "{{1}} is your verification code."
- *   button: OTP copy-code (url sub_type, index 0) that also takes the code.
+ * Automatically retries with body-only components if the template has no button.
  */
 export async function sendWhatsAppOtp(env: Env, phoneRaw: string, code: string): Promise<boolean> {
   const to = digitsWhatsApp(phoneRaw);
@@ -75,7 +76,7 @@ export async function sendWhatsAppOtp(env: Env, phoneRaw: string, code: string):
     return sendWhatsAppText(env, to, `[Tayr Al-Saad] رمز التحقق: ${code}\nYour verification code: ${code}`);
   }
 
-  return postWhatsAppMessage(env, {
+  const withButton = await postWhatsAppMessage(env, {
     to,
     type: 'template',
     template: {
@@ -87,6 +88,23 @@ export async function sendWhatsAppOtp(env: Env, phoneRaw: string, code: string):
       ],
     },
   });
+  if (withButton.ok) return true;
+
+  // Retry without button component if Meta reports parameter/component count mismatch (132000 / 132012)
+  if (withButton.code === 132000 || withButton.code === 132012) {
+    const bodyOnly = await postWhatsAppMessage(env, {
+      to,
+      type: 'template',
+      template: {
+        name: templateName,
+        language: { code: env.WHATSAPP_OTP_TEMPLATE_LANG },
+        components: [{ type: 'body', parameters: [{ type: 'text', text: code }] }],
+      },
+    });
+    return bodyOnly.ok;
+  }
+
+  return false;
 }
 
 export function whatsappRecipientDigits(env: Env, phoneRaw: string | undefined): string | null {
