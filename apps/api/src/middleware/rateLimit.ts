@@ -42,3 +42,19 @@ export const otpVerifyRateLimiter = rateLimit({
   limit: 15,
   skip: devSkip,
 });
+
+/** Per-IP cap on password login (8 attempts/min) to prevent brute-force attacks. */
+export const loginRateLimiter = rateLimit({
+  ...base,
+  windowMs: 60 * 1000,
+  limit: 8,
+  skip: devSkip,
+});
+
+/** Per-IP cap on account registration (5 attempts/min) to prevent spam signups. */
+export const registerRateLimiter = rateLimit({
+  ...base,
+  windowMs: 60 * 1000,
+  limit: 5,
+  skip: devSkip,
+});

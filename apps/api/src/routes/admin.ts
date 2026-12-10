@@ -12,6 +12,7 @@ import {
   adminDriverStatusSchema,
   adminDriversQuerySchema,
   adminPayoutProcessSchema,
+  adminResetPasswordSchema,
   adminShipmentsQuerySchema,
   disputeResolveSchema,
   paginationQuerySchema,
@@ -28,6 +29,14 @@ export function buildAdminRoutes(): Router {
     requireRole('admin'),
     validate('query', paginationQuerySchema),
     AdminController.adminUsersListController,
+  );
+
+  router.post(
+    '/admin/users/:id/reset-password',
+    authenticate,
+    requireRole('admin'),
+    validate('body', adminResetPasswordSchema),
+    AdminController.adminResetUserPasswordController,
   );
 
   router.get(

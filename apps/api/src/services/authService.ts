@@ -1,12 +1,14 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 import type { PreferredLanguage, Role } from '@tayralsaad/types';
+import { normalizePhone } from '@tayralsaad/utils';
 
 import type { Logger } from 'pino';
 
 import { env } from '../config/env.js';
 import { UserModel } from '../models/User.js';
-import { UnauthorizedError } from '../utils/httpError.js';
+import { HttpError, NotFoundError, UnauthorizedError } from '../utils/httpError.js';
+import { hashPassword, verifyPassword } from '../utils/password.js';
 import { hashRefreshJti, signAccessToken, signRefreshToken, type RefreshTokenPayload } from '../utils/signTokens.js';
 import { verifyRefreshToken } from '../utils/verifyTokens.js';
 
@@ -164,5 +166,81 @@ export async function adminEmailPasswordLogin(params: { email: string; password:
     },
     { new: true, upsert: true },
   );
+  return user;
+}
+
+/**
+ * Registers a new sender/driver with a normalized Iraqi phone (+964...) and
+ * scrypt-hashed password. Prevents duplicate accounts across 077... / +96477... formats.
+ */
+export async function registerWithPassword(params: {
+  name: string;
+  phone: string;
+  password: string;
+  role: 'sender' | 'driver';
+}) {
+  const normalized = normalizePhone(params.phone);
+  const existing = await UserModel.findOne({ phone: normalized }).lean();
+  if (existing) {
+    throw new HttpError(
+      409,
+      'PHONE_ALREADY_REGISTERED',
+      'رقم الهاتف مسجل مسبقاً، يرجى تسجيل الدخول',
+      'This phone number is already registered. Please sign in.',
+    );
+  }
+  const passwordHash = await hashPassword(params.password);
+  const user = await UserModel.create({
+    phone: normalized,
+    name: params.name.trim(),
+    passwordHash,
+    role: params.role,
+    preferredLanguage: 'ar',
+    defaultAddresses: [],
+  });
+  return user;
+}
+
+/**
+ * Authenticates an existing sender/driver by normalized phone + scrypt password.
+ */
+export async function loginWithPassword(params: { phone: string; password: string }) {
+  const normalized = normalizePhone(params.phone);
+  const user = await UserModel.findOne({ phone: normalized }).select('+passwordHash');
+  if (!user || !user.passwordHash) {
+    throw new UnauthorizedError(
+      'UNAUTHORIZED',
+      'رقم الهاتف أو كلمة المرور غير صحيحة',
+      'Invalid phone number or password.',
+    );
+  }
+  const valid = await verifyPassword(params.password, user.passwordHash);
+  if (!valid) {
+    throw new UnauthorizedError(
+      'UNAUTHORIZED',
+      'رقم الهاتف أو كلمة المرور غير صحيحة',
+      'Invalid phone number or password.',
+    );
+  }
+  return user;
+}
+
+/**
+ * Allows an authenticated admin to reset any user's password and revoke
+ * existing refresh sessions (for forgot-password support before OTP recovery).
+ */
+export async function adminResetUserPassword(params: { userId: string; newPassword: string }) {
+  const passwordHash = await hashPassword(params.newPassword);
+  const user = await UserModel.findByIdAndUpdate(
+    params.userId,
+    {
+      $set: { passwordHash },
+      $unset: { refreshSession: 1 },
+    },
+    { new: true },
+  );
+  if (!user) {
+    throw new NotFoundError('USER_NOT_FOUND', 'المستخدم غير موجود', 'User not found.');
+  }
   return user;
 }

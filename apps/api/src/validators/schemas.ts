@@ -41,6 +41,22 @@ export const adminLoginSchema = z.object({
   password: z.string().min(1),
 });
 
+export const registerPasswordSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  phone: z.string().trim().min(8).max(24),
+  password: z.string().min(8).max(128),
+  role: z.enum(['sender', 'driver']).default('sender'),
+});
+
+export const loginPasswordSchema = z.object({
+  phone: z.string().trim().min(6).max(24),
+  password: z.string().min(1).max(128),
+});
+
+export const adminResetPasswordSchema = z.object({
+  newPassword: z.string().min(8).max(128),
+});
+
 export const patchMeSchema = z.object({
   name: z.string().optional(),
   preferredLanguage: z.enum(['ar', 'en']).optional(),

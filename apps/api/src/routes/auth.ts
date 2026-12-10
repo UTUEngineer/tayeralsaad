@@ -4,13 +4,39 @@ import * as AuthController from '../controllers/auth.controller.js';
 
 import { authenticate } from '../middleware/authenticate.js';
 import { otpPhoneRateLimiter } from '../middleware/otpRateLimit.js';
-import { otpRequestIpRateLimiter, otpVerifyRateLimiter } from '../middleware/rateLimit.js';
+import {
+  loginRateLimiter,
+  otpRequestIpRateLimiter,
+  otpVerifyRateLimiter,
+  registerRateLimiter,
+} from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 
-import { adminLoginSchema, otpRequestSchema, otpVerifySchema, refreshSchema } from '../validators/schemas.js';
+import {
+  adminLoginSchema,
+  loginPasswordSchema,
+  otpRequestSchema,
+  otpVerifySchema,
+  refreshSchema,
+  registerPasswordSchema,
+} from '../validators/schemas.js';
 
 export function buildAuthRoutes(): Router {
   const router = Router();
+
+  router.post(
+    '/auth/register',
+    registerRateLimiter,
+    validate('body', registerPasswordSchema),
+    AuthController.registerPasswordController,
+  );
+
+  router.post(
+    '/auth/login',
+    loginRateLimiter,
+    validate('body', loginPasswordSchema),
+    AuthController.loginPasswordController,
+  );
 
   router.post(
     '/auth/otp/request',

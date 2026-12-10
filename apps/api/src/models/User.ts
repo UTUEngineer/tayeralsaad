@@ -30,6 +30,7 @@ const userSchema = new Schema(
   {
     phone: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true },
+    passwordHash: { type: String, default: null, select: false },
     role: {
       type: String,
       required: true,
@@ -57,6 +58,7 @@ userSchema.set('toJSON', {
   transform: (_doc, ret) => {
     const plain = ret as Record<string, unknown>;
     delete plain.refreshSession;
+    delete plain.passwordHash;
     plain.id = ret._id?.toString();
     delete plain._id;
     delete plain.__v;

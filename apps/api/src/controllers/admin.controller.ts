@@ -9,6 +9,7 @@ import { UserModel } from '../models/User.js';
 import { sendOk } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { NotFoundError } from '../utils/httpError.js';
+import { adminResetUserPassword } from '../services/authService.js';
 
 export const adminOverviewController = asyncHandler(async (_req: Request, res: Response) => {
   const startDay = new Date();
@@ -70,6 +71,14 @@ export const adminOverviewController = asyncHandler(async (_req: Request, res: R
     gmvToday: typeof gmvRows[0]?.sum === 'number' ? Math.round(gmvRows[0]!.sum) : 0,
     recentShipments,
   });
+});
+
+export const adminResetUserPasswordController = asyncHandler(async (req: Request, res: Response) => {
+  const user = await adminResetUserPassword({
+    userId: String(req.params.id ?? ''),
+    newPassword: req.body.newPassword,
+  });
+  sendOk(res, { user, reset: true });
 });
 
 export const adminUsersListController = asyncHandler(async (req: Request, res: Response) => {

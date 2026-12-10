@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ban, MoreHorizontal, User } from "lucide-react";
+import { Ban, KeyRound, Loader2, MoreHorizontal, User } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -8,15 +8,25 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { adminResetUserPasswordApi } from "@/features/admin/api";
 import { AdminHeader } from "@/features/admin/components/AdminHeader";
 import { ConfirmDialog } from "@/features/admin/components/ConfirmDialog";
 import { DataTable } from "@/components/shared";
@@ -58,6 +68,28 @@ export function AdminUsersPage() {
   const { rows, query, setQuery, status, setStatus } = useUsers();
   const [selected, setSelected] = useState<AdminUserRow | null>(null);
   const [confirmBan, setConfirmBan] = useState<AdminUserRow | null>(null);
+  const [resetTarget, setResetTarget] = useState<AdminUserRow | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [resetting, setResetting] = useState(false);
+
+  async function handleResetPassword() {
+    if (!resetTarget) return;
+    if (newPassword.length < 8) {
+      toast.error("يجب أن تكون كلمة المرور 8 أحرف على الأقل");
+      return;
+    }
+    setResetting(true);
+    try {
+      await adminResetUserPasswordApi(resetTarget.id, newPassword);
+      toast.success(`تم إعادة تعيين كلمة المرور للمستخدم ${resetTarget.name}`);
+      setResetTarget(null);
+      setNewPassword("");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "فشل إعادة تعيين كلمة المرور");
+    } finally {
+      setResetting(false);
+    }
+  }
 
   const columns = useMemo<ColumnDef<AdminUserRow>[]>(
     () => [
@@ -110,6 +142,15 @@ export function AdminUsersPage() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => setSelected(row.original)}>{t("admin.users.viewDetails")}</DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  setResetTarget(row.original);
+                  setNewPassword("");
+                }}
+              >
+                <KeyRound className="me-1.5 h-3.5 w-3.5" />
+                إعادة تعيين كلمة المرور
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => toast.success(i18n.t("toasts.messageSentDemo"))}>{t("admin.users.sendMessage")}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => toast.success(i18n.t("toasts.userSuspendedDemo"))}>{t("admin.users.suspend")}</DropdownMenuItem>
               <DropdownMenuItem className="text-destructive" onClick={() => setConfirmBan(row.original)}>
@@ -188,6 +229,17 @@ export function AdminUsersPage() {
                 <p className="font-medium">{t("admin.users.adminNote")}</p>
                 <UserNoteForm key={`${i18n.language}-${selected.id}`} />
                 <div className="flex flex-wrap gap-2 pt-4">
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={() => {
+                      setResetTarget(selected);
+                      setNewPassword("");
+                    }}
+                  >
+                    <KeyRound className="me-1 h-4 w-4" />
+                    إعادة تعيين كلمة المرور
+                  </Button>
                   <Button variant="destructive" type="button" onClick={() => setConfirmBan(selected)}>
                     <Ban className="me-1 h-4 w-4" />
                     {t("admin.users.banUser")}
@@ -213,6 +265,39 @@ export function AdminUsersPage() {
             setSelected(null);
           }}
         />
+
+        <Dialog open={!!resetTarget} onOpenChange={(o) => !o && setResetTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>إعادة تعيين كلمة المرور</DialogTitle>
+              <DialogDescription>
+                تعيين كلمة مرور جديدة للمستخدم{" "}
+                <span className="font-semibold text-foreground">{resetTarget?.name}</span> (
+                <span dir="ltr">{resetTarget?.phone}</span>). سيتم إنهاء جلساته السابقة تلقائياً.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 py-2">
+              <Label htmlFor="admin-reset-password-input">كلمة المرور الجديدة (8 أحرف على الأقل)</Label>
+              <Input
+                id="admin-reset-password-input"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="••••••••"
+                autoComplete="new-password"
+              />
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setResetTarget(null)} disabled={resetting}>
+                إلغاء
+              </Button>
+              <Button type="button" onClick={() => void handleResetPassword()} disabled={resetting || newPassword.length < 8}>
+                {resetting ? <Loader2 className="me-1.5 h-4 w-4 animate-spin" /> : null}
+                حفظ كلمة المرور
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </PermissionGate>
   );

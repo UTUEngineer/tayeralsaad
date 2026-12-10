@@ -50,6 +50,16 @@ export async function fetchAdminOrdersApi(): Promise<OrderDTO[]> {
   }
 }
 
+/** Real API: POST /admin/users/:id/reset-password */
+export async function adminResetUserPasswordApi(userId: string, newPassword: string): Promise<void> {
+  const raw = await apiRequestUnchecked<unknown>({
+    method: "POST",
+    url: `/admin/users/${encodeURIComponent(userId)}/reset-password`,
+    data: { newPassword },
+  });
+  unwrap(raw);
+}
+
 /** MISSING CAPABILITY: no promotions endpoint on the API. */
 export async function fetchPromotionsApi() {
   return z.array(promotionSchema).parse([]);

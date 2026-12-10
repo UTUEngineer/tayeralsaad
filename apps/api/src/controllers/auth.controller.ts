@@ -2,7 +2,15 @@ import { normalizePhone } from '@tayralsaad/utils';
 import type { Request, Response } from 'express';
 
 import { env } from '../config/env.js';
-import { adminEmailPasswordLogin, revokeRefreshTokens, issueAuthTokens, rotateRefreshToken, signupOrUpsertVerifiedUser } from '../services/authService.js';
+import {
+  adminEmailPasswordLogin,
+  issueAuthTokens,
+  loginWithPassword,
+  registerWithPassword,
+  revokeRefreshTokens,
+  rotateRefreshToken,
+  signupOrUpsertVerifiedUser,
+} from '../services/authService.js';
 import { consumeOtp, requestOtp } from '../services/otpService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { sendOk } from '../utils/apiResponse.js';
@@ -78,6 +86,52 @@ export const refreshController = asyncHandler(async (req: Request, res: Response
     accessToken: rotated.accessToken,
     refreshToken: rotated.refreshToken,
     expiresIn: rotated.expiresIn,
+  });
+});
+
+export const registerPasswordController = asyncHandler(async (req: Request, res: Response) => {
+  const user = await registerWithPassword({
+    name: req.body.name,
+    phone: req.body.phone,
+    password: req.body.password,
+    role: req.body.role,
+  });
+  const tokens = await issueAuthTokens({
+    user: {
+      id: user.id ?? user._id.toString(),
+      role: user.role,
+      preferredLanguage: user.preferredLanguage,
+    },
+  });
+  sendOk(
+    res,
+    {
+      user,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      expiresIn: tokens.expiresIn,
+    },
+    201,
+  );
+});
+
+export const loginPasswordController = asyncHandler(async (req: Request, res: Response) => {
+  const user = await loginWithPassword({
+    phone: req.body.phone,
+    password: req.body.password,
+  });
+  const tokens = await issueAuthTokens({
+    user: {
+      id: user.id ?? user._id.toString(),
+      role: user.role,
+      preferredLanguage: user.preferredLanguage,
+    },
+  });
+  sendOk(res, {
+    user,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    expiresIn: tokens.expiresIn,
   });
 });
 

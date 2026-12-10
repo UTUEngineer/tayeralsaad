@@ -13,7 +13,7 @@ import {
   type LoginFormValues,
   type RegisterFormValues,
 } from "@/features/auth/formSchemas";
-import { useAdminLogin, useRequestOtp, useVerifyOtp } from "@/features/auth/hooks";
+import { useLogin, useRegister } from "@/features/auth/hooks";
 import { getCities, type City } from "@/lib/api/cities";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -26,14 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 function AuthLoginForm() {
   const { t, i18n } = useTranslation();
   const isAr = i18n.language?.toLowerCase().startsWith("ar");
-  const adminLogin = useAdminLogin();
-  const requestOtp = useRequestOtp();
-  const verifyOtp = useVerifyOtp("toasts.signedIn");
-
-  const [otpStepPhone, setOtpStepPhone] = useState<string | null>(null);
-  const [otpCode, setOtpCode] = useState("");
-  const [otpError, setOtpError] = useState<string | null>(null);
-
+  const loginMutation = useLogin();
   const schema = useMemo(() => createLoginFormSchema(t), [t, i18n.language]);
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(schema),
@@ -41,123 +34,11 @@ function AuthLoginForm() {
     mode: "onSubmit",
   });
 
-  const identifierValue = form.watch("phone") ?? "";
-  const isAdminEmail = identifierValue.includes("@");
-  const isBusy = adminLogin.isPending || requestOtp.isPending || verifyOtp.isPending;
-
-  const activeError =
-    otpError ||
-    (adminLogin.isError && adminLogin.error instanceof Error ? adminLogin.error.message : null) ||
-    (requestOtp.isError && requestOtp.error instanceof Error ? requestOtp.error.message : null) ||
-    (verifyOtp.isError && verifyOtp.error instanceof Error ? verifyOtp.error.message : null);
-
-  if (otpStepPhone) {
-    return (
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setOtpError(null);
-          const trimmed = otpCode.trim();
-          if (trimmed.length < 4) {
-            setOtpError(isAr ? "يرجى إدخال رمز التحقق المرسل إلى هاتفك" : "Please enter the verification code.");
-            return;
-          }
-          verifyOtp.mutate({ phone: otpStepPhone, code: trimmed });
-        }}
-        noValidate
-      >
-        <div className="rounded-lg border bg-muted/40 p-3 text-sm">
-          <p className="font-medium text-foreground">
-            {isAr ? "تم إرسال رمز التحقق عبر واتساب إلى:" : "Verification code sent via WhatsApp to:"}
-          </p>
-          <p className="mt-0.5 font-mono text-xs text-muted-foreground" dir="ltr">
-            {otpStepPhone}
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="auth-login-otp">{isAr ? "رمز التحقق (OTP)" : "Verification Code (OTP)"}</Label>
-          <Input
-            id="auth-login-otp"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            placeholder="0000"
-            value={otpCode}
-            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            className="text-center font-mono text-lg tracking-[0.4em]"
-            dir="ltr"
-          />
-        </div>
-
-        {activeError ? (
-          <Alert variant="destructive">
-            <AlertDescription>{activeError}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        <Button className="w-full" type="submit" disabled={isBusy}>
-          {verifyOtp.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
-          {isAr ? "تأكيد الدخول" : "Verify & Sign In"}
-        </Button>
-
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={isBusy}
-            onClick={() => {
-              setOtpStepPhone(null);
-              setOtpCode("");
-              setOtpError(null);
-            }}
-          >
-            {isAr ? "تغيير الرقم" : "Change phone"}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={isBusy}
-            onClick={() => {
-              setOtpError(null);
-              requestOtp.mutate(otpStepPhone, {
-                onSuccess: (res) => {
-                  if (res.devCode) {
-                    verifyOtp.mutate({ phone: otpStepPhone, code: res.devCode });
-                  }
-                },
-              });
-            }}
-          >
-            {isAr ? "إعادة إرسال الرمز" : "Resend code"}
-          </Button>
-        </div>
-      </form>
-    );
-  }
-
   return (
     <form
       className="space-y-4"
       onSubmit={form.handleSubmit((data) => {
-        setOtpError(null);
-        const id = data.phone.trim();
-        if (id.includes("@")) {
-          adminLogin.mutate({ email: id, password: data.password ?? "" });
-          return;
-        }
-        requestOtp.mutate(id, {
-          onSuccess: (res) => {
-            if (res.devCode) {
-              verifyOtp.mutate({ phone: id, code: res.devCode });
-            } else {
-              setOtpStepPhone(id);
-              setOtpCode("");
-            }
-          },
-        });
+        loginMutation.mutate({ phone: data.phone.trim(), password: data.password });
       })}
       noValidate
     >
@@ -166,7 +47,7 @@ function AuthLoginForm() {
         <Input
           id="auth-login-phone"
           autoComplete="username"
-          placeholder={t("auth.phoneOrEmailPlaceholder")}
+          placeholder={isAr ? "077XXXXXXXX أو البريد الإلكتروني للأدمن" : t("auth.phoneOrEmailPlaceholder")}
           aria-invalid={!!form.formState.errors.phone}
           aria-describedby={form.formState.errors.phone ? "auth-login-phone-err" : undefined}
           {...form.register("phone")}
@@ -178,45 +59,39 @@ function AuthLoginForm() {
         ) : null}
       </div>
 
-      {isAdminEmail ? (
-        <div className="space-y-2">
-          <Label htmlFor="auth-login-password">{t("auth.password")}</Label>
-          <Input
-            id="auth-login-password"
-            type="password"
-            autoComplete="current-password"
-            aria-invalid={!!form.formState.errors.password}
-            aria-describedby={form.formState.errors.password ? "auth-login-password-err" : undefined}
-            {...form.register("password")}
-          />
-          {form.formState.errors.password ? (
-            <p id="auth-login-password-err" className="text-sm text-destructive">
-              {form.formState.errors.password.message}
-            </p>
-          ) : null}
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {isAr
-            ? "للمرسلين والسائقين: أدخل رقم هاتفك لاستلام رمز التحقق (OTP). للإدارة: أدخل البريد الإلكتروني."
-            : "Senders & Drivers: enter your phone number for OTP sign-in. Admins: enter your email."}
-        </p>
-      )}
+      <div className="space-y-2">
+        <Label htmlFor="auth-login-password">{t("auth.password")}</Label>
+        <Input
+          id="auth-login-password"
+          type="password"
+          autoComplete="current-password"
+          aria-invalid={!!form.formState.errors.password}
+          aria-describedby={form.formState.errors.password ? "auth-login-password-err" : undefined}
+          {...form.register("password")}
+        />
+        {form.formState.errors.password ? (
+          <p id="auth-login-password-err" className="text-sm text-destructive">
+            {form.formState.errors.password.message}
+          </p>
+        ) : null}
+      </div>
 
-      {activeError ? (
+      {loginMutation.isError && loginMutation.error instanceof Error ? (
         <Alert variant="destructive">
-          <AlertDescription>{activeError}</AlertDescription>
+          <AlertDescription>{loginMutation.error.message}</AlertDescription>
         </Alert>
       ) : null}
 
-      <Button className="w-full" type="submit" disabled={isBusy}>
-        {isBusy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-        {isAdminEmail
-          ? t("auth.signIn")
-          : isAr
-            ? "إرسال رمز التحقق"
-            : "Send Verification Code"}
+      <Button className="w-full" type="submit" disabled={loginMutation.isPending}>
+        {loginMutation.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
+        {t("auth.signIn")}
       </Button>
+
+      <p className="text-center text-xs text-muted-foreground">
+        {isAr
+          ? "نسيت كلمة المرور؟ تواصل مع الإدارة لإعادة تعيين كلمة المرور لحسابك."
+          : "Forgot your password? Contact an administrator to reset your account password."}
+      </p>
     </form>
   );
 }
@@ -224,124 +99,30 @@ function AuthLoginForm() {
 function AuthRegisterForm({ cities }: { cities: City[] }) {
   const { t, i18n } = useTranslation();
   const isAr = i18n.language?.toLowerCase().startsWith("ar");
-  const requestOtp = useRequestOtp();
-  const verifyOtp = useVerifyOtp("toasts.accountCreated");
-
-  const [pendingReg, setPendingReg] = useState<RegisterFormValues | null>(null);
-  const [otpCode, setOtpCode] = useState("");
-  const [otpError, setOtpError] = useState<string | null>(null);
-
+  const registerMutation = useRegister();
   const schema = useMemo(() => createRegisterFormSchema(t), [t, i18n.language]);
   const form = useForm<RegisterFormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       name: "",
       phone: "",
+      password: "",
       role: "SENDER",
       cityId: "",
     },
     mode: "onSubmit",
   });
 
-  const isBusy = requestOtp.isPending || verifyOtp.isPending;
-  const activeError =
-    otpError ||
-    (requestOtp.isError && requestOtp.error instanceof Error ? requestOtp.error.message : null) ||
-    (verifyOtp.isError && verifyOtp.error instanceof Error ? verifyOtp.error.message : null);
-
-  if (pendingReg) {
-    return (
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setOtpError(null);
-          const trimmed = otpCode.trim();
-          if (trimmed.length < 4) {
-            setOtpError(isAr ? "يرجى إدخال رمز التحقق" : "Please enter the verification code.");
-            return;
-          }
-          verifyOtp.mutate({
-            phone: pendingReg.phone,
-            code: trimmed,
-            name: pendingReg.name,
-            role: pendingReg.role,
-          });
-        }}
-        noValidate
-      >
-        <div className="rounded-lg border bg-muted/40 p-3 text-sm">
-          <p className="font-medium text-foreground">
-            {isAr ? "أدخل رمز التحقق المرسل عبر واتساب إلى:" : "Enter the WhatsApp code sent to:"}
-          </p>
-          <p className="mt-0.5 font-mono text-xs text-muted-foreground" dir="ltr">
-            {pendingReg.phone}
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="auth-reg-otp">{isAr ? "رمز التحقق (OTP)" : "Verification Code (OTP)"}</Label>
-          <Input
-            id="auth-reg-otp"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            placeholder="0000"
-            value={otpCode}
-            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            className="text-center font-mono text-lg tracking-[0.4em]"
-            dir="ltr"
-          />
-        </div>
-
-        {activeError ? (
-          <Alert variant="destructive">
-            <AlertDescription>{activeError}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        <Button className="w-full" type="submit" disabled={isBusy}>
-          {verifyOtp.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
-          {t("auth.createAccount")}
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="w-full"
-          disabled={isBusy}
-          onClick={() => {
-            setPendingReg(null);
-            setOtpCode("");
-            setOtpError(null);
-          }}
-        >
-          {isAr ? "رجوع لتعديل البيانات" : "Back to edit details"}
-        </Button>
-      </form>
-    );
-  }
-
   return (
     <form
       className="space-y-4"
       onSubmit={form.handleSubmit((data) => {
-        setOtpError(null);
-        const phone = data.phone.trim();
-        requestOtp.mutate(phone, {
-          onSuccess: (res) => {
-            if (res.devCode) {
-              verifyOtp.mutate({
-                phone,
-                code: res.devCode,
-                name: data.name,
-                role: data.role,
-              });
-            } else {
-              setPendingReg(data);
-              setOtpCode("");
-            }
-          },
+        registerMutation.mutate({
+          name: data.name.trim(),
+          phone: data.phone.trim(),
+          password: data.password,
+          role: data.role,
+          cityId: data.cityId && data.cityId.length > 0 ? data.cityId : null,
         });
       })}
       noValidate
@@ -361,11 +142,13 @@ function AuthRegisterForm({ cities }: { cities: City[] }) {
           </p>
         ) : null}
       </div>
+
       <div className="space-y-2">
         <Label htmlFor="auth-reg-phone">{t("auth.phone")}</Label>
         <Input
           id="auth-reg-phone"
           autoComplete="tel"
+          placeholder="077XXXXXXXX"
           aria-invalid={!!form.formState.errors.phone}
           aria-describedby={form.formState.errors.phone ? "auth-reg-phone-err" : undefined}
           {...form.register("phone")}
@@ -376,6 +159,25 @@ function AuthRegisterForm({ cities }: { cities: City[] }) {
           </p>
         ) : null}
       </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="auth-reg-password">{t("auth.password")}</Label>
+        <Input
+          id="auth-reg-password"
+          type="password"
+          autoComplete="new-password"
+          placeholder={isAr ? "8 أحرف على الأقل" : "At least 8 characters"}
+          aria-invalid={!!form.formState.errors.password}
+          aria-describedby={form.formState.errors.password ? "auth-reg-password-err" : undefined}
+          {...form.register("password")}
+        />
+        {form.formState.errors.password ? (
+          <p id="auth-reg-password-err" className="text-sm text-destructive">
+            {form.formState.errors.password.message}
+          </p>
+        ) : null}
+      </div>
+
       <div className="space-y-2">
         <Label htmlFor="auth-reg-role">{t("auth.role")}</Label>
         <NativeSelect id="auth-reg-role" {...form.register("role")}>
@@ -383,6 +185,7 @@ function AuthRegisterForm({ cities }: { cities: City[] }) {
           <option value="DRIVER">{t("auth.roleDriver")}</option>
         </NativeSelect>
       </div>
+
       <div className="space-y-2">
         <Label htmlFor="auth-reg-city">{t("auth.cityOptional")}</Label>
         <NativeSelect id="auth-reg-city" {...form.register("cityId")}>
@@ -394,13 +197,15 @@ function AuthRegisterForm({ cities }: { cities: City[] }) {
           ))}
         </NativeSelect>
       </div>
-      {activeError ? (
+
+      {registerMutation.isError && registerMutation.error instanceof Error ? (
         <Alert variant="destructive">
-          <AlertDescription>{activeError}</AlertDescription>
+          <AlertDescription>{registerMutation.error.message}</AlertDescription>
         </Alert>
       ) : null}
-      <Button className="w-full" type="submit" disabled={isBusy}>
-        {isBusy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+
+      <Button className="w-full" type="submit" disabled={registerMutation.isPending}>
+        {registerMutation.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
         {t("auth.createAccount")}
       </Button>
     </form>

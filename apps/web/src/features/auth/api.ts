@@ -94,27 +94,46 @@ export async function logoutApi(): Promise<void> {
 }
 
 export async function loginApi(body: LoginInput): Promise<AuthResponse> {
-  const phone = body.phone.trim();
-  const requestData = await requestOtpApi(phone);
-  const code = requestData.devCode;
-  if (!code) {
-    throw new Error("OTP_REQUIRED");
-  }
-  return verifyOtpApi({ phone, code });
+  const res = await apiRequestUnchecked<unknown>({
+    method: "POST",
+    url: "/auth/login",
+    data: {
+      phone: body.phone.trim(),
+      password: body.password,
+    },
+  });
+  const data = unwrapOk<{
+    user: BackendUser;
+    accessToken: string;
+    refreshToken: string;
+  }>(res);
+  return authResponseSchema.parse({
+    user: mapBackendUser(data.user),
+    accessToken: data.accessToken,
+    refreshToken: data.refreshToken,
+  });
 }
 
 export async function registerApi(body: RegisterInput): Promise<AuthResponse> {
-  const phone = body.phone.trim();
-  const requestData = await requestOtpApi(phone);
-  const code = requestData.devCode;
-  if (!code) {
-    throw new Error("OTP_REQUIRED");
-  }
-  return verifyOtpApi({
-    phone,
-    code,
-    name: body.name,
-    role: body.role,
+  const res = await apiRequestUnchecked<unknown>({
+    method: "POST",
+    url: "/auth/register",
+    data: {
+      name: body.name.trim(),
+      phone: body.phone.trim(),
+      password: body.password,
+      role: body.role.toLowerCase(),
+    },
+  });
+  const data = unwrapOk<{
+    user: BackendUser;
+    accessToken: string;
+    refreshToken: string;
+  }>(res);
+  return authResponseSchema.parse({
+    user: mapBackendUser(data.user),
+    accessToken: data.accessToken,
+    refreshToken: data.refreshToken,
   });
 }
 
