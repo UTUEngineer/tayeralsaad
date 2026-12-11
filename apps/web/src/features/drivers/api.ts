@@ -5,8 +5,8 @@ import {
   driverStatsSchema,
   type EarningsRange,
 } from "@/features/drivers/schemas";
-import { orderDtoSchema } from "@/features/orders/schemas";
-import { shipmentToOrderDto, unwrap, type RawShipment } from "@/lib/api/adapters";
+import { orderDetailSchema, orderDtoSchema, type OrderDetail } from "@/features/orders/schemas";
+import { shipmentToOrderDetail, shipmentToOrderDto, unwrap, type RawShipment } from "@/lib/api/adapters";
 import { apiRequestUnchecked } from "@/lib/api/client";
 import { uploadMultipart } from "@/lib/api/upload";
 import axios from "axios";
@@ -185,4 +185,48 @@ export async function uploadDriverDocumentFile(file: File, accessToken: string):
 /** Real API: PATCH /driver/documents — sends only the documents the driver replaced. */
 export async function patchDriverDocumentsApi(docs: Partial<Record<DriverDocField, string>>) {
   await apiRequestUnchecked({ method: "PATCH", url: "/driver/documents", data: docs });
+}
+
+export type DriverProfileSummary = {
+  _id?: string;
+  id?: string;
+  status?: string;
+  isOnline?: boolean;
+  serviceCities?: string[];
+  vehicle?: { type?: string; plate?: string; model?: string; color?: string };
+  earnings?: { available?: number; pendingPayout?: number; totalEarned?: number };
+  user?: {
+    id: string;
+    name: string;
+    phone: string;
+    avatarUrl: string | null;
+    rating?: { average?: number; count?: number };
+  } | null;
+  stats?: {
+    completedCount: number;
+    activeCount: number;
+  };
+};
+
+/** Real API: GET /driver/me — authenticated driver's own private profile & stats. */
+export async function fetchDriverProfileApi(): Promise<DriverProfileSummary | null> {
+  try {
+    const raw = await apiRequestUnchecked<unknown>({ method: "GET", url: "/driver/me" });
+    return unwrap<DriverProfileSummary>(raw);
+  } catch (err) {
+    if (isNotFound(err)) return null;
+    throw err;
+  }
+}
+
+/** Real API: GET /driver/shipments — authenticated driver's own private orders only. */
+export async function fetchDriverHistoryApi(): Promise<OrderDetail[]> {
+  try {
+    const raw = await apiRequestUnchecked<unknown>({ method: "GET", url: "/driver/shipments" });
+    const items = unwrap<RawShipment[]>(raw) ?? [];
+    return items.map((s) => orderDetailSchema.parse(shipmentToOrderDetail(s)));
+  } catch (err) {
+    if (isNotFound(err)) return [];
+    throw err;
+  }
 }

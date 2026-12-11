@@ -1,5 +1,5 @@
-import { Download } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Download, RefreshCw } from "lucide-react";
+import { useMemo, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -8,11 +8,24 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useDriverHistoryQuery } from "@/features/drivers/hooks";
 import i18n from "@/i18n/config";
 import { formatAdminDateTime, formatAppCurrency } from "@/lib/format";
-import { MOCK_HISTORY, type HistoryRow } from "@/pages/driver/driverMock";
+import { cn } from "@/lib/utils";
 
-function downloadCsv(rows: HistoryRow[]) {
+type OrderStatusUi = ComponentProps<typeof OrderStatusBadge>["status"];
+
+type DriverOrderRow = {
+  id: string;
+  date: string;
+  trackingCode: string;
+  route: string;
+  earnings: number;
+  ratingReceived: number | null;
+  status: OrderStatusUi;
+};
+
+function downloadCsv(rows: DriverOrderRow[]) {
   const header = [
     i18n.t("driver.dashboard.history.csv.date"),
     i18n.t("driver.dashboard.history.csv.trackingId"),
@@ -46,17 +59,31 @@ function downloadCsv(rows: HistoryRow[]) {
 
 export function HistoryTab() {
   const { t, i18n } = useTranslation();
+  const isAr = i18n.language.toLowerCase().startsWith("ar");
+  const historyQuery = useDriverHistoryQuery();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
+  const rows: DriverOrderRow[] = useMemo(() => {
+    return (historyQuery.data ?? []).map((o) => ({
+      id: o.id,
+      date: o.createdAt,
+      trackingCode: o.trackingCode || o.id,
+      route: `${o.pickupAddress} → ${o.dropAddress}`,
+      earnings: o.price,
+      ratingReceived: o.rating,
+      status: (o.status || "PENDING").toUpperCase() as OrderStatusUi,
+    }));
+  }, [historyQuery.data]);
+
   const filtered = useMemo(() => {
-    return MOCK_HISTORY.filter((r) => {
+    return rows.filter((r) => {
       const d = new Date(r.date).getTime();
       if (from && d < new Date(from).getTime()) return false;
       if (to && d > new Date(to).getTime() + 86400000) return false;
       return true;
     });
-  }, [from, to]);
+  }, [rows, from, to]);
 
   return (
     <Card className="border-border/80 shadow-md">
@@ -75,7 +102,11 @@ export function HistoryTab() {
             </label>
             <Input id="driver-history-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-[150px]" />
           </div>
-          <Button variant="outline" className="min-h-11" onClick={() => downloadCsv(filtered)}>
+          <Button variant="outline" className="min-h-11" disabled={historyQuery.isFetching} onClick={() => void historyQuery.refetch()}>
+            <RefreshCw className={cn("h-4 w-4", historyQuery.isFetching && "animate-spin")} />
+            {isAr ? "تحديث" : "Refresh"}
+          </Button>
+          <Button variant="outline" className="min-h-11" disabled={filtered.length === 0} onClick={() => downloadCsv(filtered)}>
             <Download className="h-4 w-4" />
             {t("driver.dashboard.history.exportCsv")}
           </Button>
@@ -98,7 +129,7 @@ export function HistoryTab() {
               <TableRow key={r.id}>
                 <TableCell className="whitespace-nowrap text-muted-foreground">{formatAdminDateTime(r.date, i18n.language)}</TableCell>
                 <TableCell className="font-mono text-sm">{r.trackingCode}</TableCell>
-                <TableCell className="max-w-[200px] truncate">{r.route}</TableCell>
+                <TableCell className="max-w-[240px] truncate">{r.route}</TableCell>
                 <TableCell className="text-end font-medium">{formatAppCurrency(r.earnings, i18n.language)}</TableCell>
                 <TableCell className="text-center">{r.ratingReceived ?? "—"}</TableCell>
                 <TableCell>
@@ -108,7 +139,13 @@ export function HistoryTab() {
             ))}
           </TableBody>
         </Table>
-        {filtered.length === 0 ? <p className="py-8 text-center text-muted-foreground">{t("driver.dashboard.history.emptyRange")}</p> : null}
+        {historyQuery.isLoading ? (
+          <p className="py-8 text-center text-muted-foreground">{isAr ? "جاري تحميل طلباتك..." : "Loading your orders..."}</p>
+        ) : filtered.length === 0 ? (
+          <p className="py-8 text-center text-muted-foreground">
+            {isAr ? "لا توجد طلبات مسجلة في حسابك بعد." : t("driver.dashboard.history.emptyRange")}
+          </p>
+        ) : null}
       </CardContent>
     </Card>
   );

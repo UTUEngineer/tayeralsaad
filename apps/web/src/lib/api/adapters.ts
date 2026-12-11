@@ -34,7 +34,15 @@ function toIso(value: unknown): string {
 
 function idOf(value: unknown): string {
   if (typeof value === "string") return value;
-  if (value && typeof value === "object" && "toString" in value) return String(value);
+  if (value && typeof value === "object") {
+    const obj = value as { _id?: unknown; id?: unknown; toString?: () => string };
+    if (obj._id !== undefined) return idOf(obj._id);
+    if (obj.id !== undefined) return idOf(obj.id);
+    if (typeof obj.toString === "function") {
+      const s = obj.toString();
+      return s === "[object Object]" ? "" : s;
+    }
+  }
   return "";
 }
 
@@ -55,6 +63,18 @@ export function formatAddress(addr?: RawAddress | null): string {
     .join(", ");
 }
 
+export type RawPopulatedDriver = {
+  _id?: unknown;
+  id?: unknown;
+  vehicle?: { type?: string; plate?: string; model?: string; color?: string };
+  userId?: {
+    _id?: unknown;
+    name?: string;
+    phone?: string;
+    avatarUrl?: string | null;
+  };
+};
+
 /** A raw Shipment document as serialized by apps/api (Mongoose toJSON). */
 export type RawShipment = {
   _id?: unknown;
@@ -62,6 +82,8 @@ export type RawShipment = {
   trackingCode?: string;
   status?: string;
   senderId?: unknown;
+  senderName?: string;
+  senderPhone?: string;
   driverId?: unknown;
   pickup?: RawAddress;
   dropoff?: RawAddress;
@@ -78,10 +100,33 @@ export type RawShipment = {
   updatedAt?: unknown;
 };
 
+function parseDriver(raw: unknown) {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    return { id: raw, name: "", phone: "", avatarUrl: null, vehicleInfo: null };
+  }
+  if (typeof raw === "object") {
+    const d = raw as RawPopulatedDriver;
+    const id = idOf(d._id ?? d.id ?? d);
+    if (!id) return null;
+    const vehicleParts = [d.vehicle?.model, d.vehicle?.color, d.vehicle?.plate]
+      .map((x) => (typeof x === "string" ? x.trim() : ""))
+      .filter(Boolean);
+    return {
+      id,
+      name: d.userId?.name ?? "",
+      phone: d.userId?.phone ?? "",
+      avatarUrl: d.userId?.avatarUrl ?? null,
+      vehicleInfo: vehicleParts.length ? vehicleParts.join(" · ") : null,
+    };
+  }
+  return null;
+}
+
 /** Map a raw shipment to the web `OrderDetail` schema shape. */
 export function shipmentToOrderDetail(s: RawShipment): Record<string, unknown> {
   const status = (s.status ?? "").toUpperCase();
-  const hasDriver = !!s.driverId;
+  const driverObj = parseDriver(s.driverId);
   return {
     id: idOf(s._id ?? s.id),
     trackingCode: s.trackingCode ?? "",
@@ -94,10 +139,12 @@ export function shipmentToOrderDetail(s: RawShipment): Record<string, unknown> {
     packageType: s.package?.type ?? "",
     paymentStatus: s.payment?.status ?? "",
     createdAt: toIso(s.createdAt),
-    sender: { id: idOf(s.senderId), name: "", phone: "" },
-    driver: hasDriver
-      ? { id: idOf(s.driverId), name: "", phone: "", avatarUrl: null, vehicleInfo: null }
-      : null,
+    sender: {
+      id: idOf(s.senderId),
+      name: s.senderName ?? "",
+      phone: s.senderPhone ?? "",
+    },
+    driver: driverObj,
     city: {
       id: s.pickup?.city ?? "",
       name: s.pickup?.city ?? "",
@@ -140,9 +187,9 @@ export function shipmentToOrderDto(s: RawShipment): Record<string, unknown> {
     sender: full.sender,
     driver: full.driver
       ? {
-          id: (full.driver as Record<string, unknown>).id,
-          name: "",
-          phone: "",
+          id: String((full.driver as Record<string, unknown>).id ?? ""),
+          name: String((full.driver as Record<string, unknown>).name ?? ""),
+          phone: String((full.driver as Record<string, unknown>).phone ?? ""),
         }
       : null,
     city: full.city,

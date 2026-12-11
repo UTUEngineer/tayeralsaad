@@ -49,20 +49,32 @@ export async function isAssignableDriver(driverId: string): Promise<boolean> {
   return !!(await DriverModel.exists({ _id: driverId, status: 'active' }));
 }
 
-/** Notifies ONLY the driver the shipment is linked to — never a broadcast to other drivers. */
+/**
+ * Notifies the target driver(s) in real time via Socket.IO:
+ * - If the shipment is linked to a specific driver (`shipment.driverId`), emits ONLY to `driver:<id>`.
+ * - If the shipment is unassigned (`!shipment.driverId`), broadcasts to `drivers:online` so all
+ *   online drivers see the open order immediately and the nearest/fastest driver can accept it.
+ */
 export async function notifyAssignedDriver(shipmentId: string): Promise<void> {
   const shipment = await ShipmentModel.findById(shipmentId).lean();
-  if (!shipment?.driverId || shipment.status !== 'pending') return;
+  if (!shipment || shipment.status !== 'pending') return;
 
-  getIo()?.to(`driver:${shipment.driverId.toString()}`).emit('driver:new_request', {
+  const payload = {
     shipment: {
       _id: shipment._id!.toString(),
       trackingCode: shipment.trackingCode,
+      driverId: shipment.driverId ? shipment.driverId.toString() : null,
       pickup: shipment.pickup,
       dropoff: { city: shipment.dropoff.city, area: shipment.dropoff.area },
       pricing: shipment.pricing,
       etaMinutes: shipment.etaMinutes ?? null,
       service: shipment.service,
     },
-  });
+  };
+
+  if (shipment.driverId) {
+    getIo()?.to(`driver:${shipment.driverId.toString()}`).emit('driver:new_request', payload);
+  } else {
+    getIo()?.to('drivers:online').emit('driver:new_request', payload);
+  }
 }

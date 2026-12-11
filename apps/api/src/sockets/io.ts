@@ -100,6 +100,7 @@ async function joinRoleRooms(socket: AppSocket) {
   const driver = await ensureDriverProfile(userId);
   if (driver?._id) {
     await socket.join(`driver:${driver._id.toString()}`);
+    await socket.join('drivers:online');
   }
 }
 

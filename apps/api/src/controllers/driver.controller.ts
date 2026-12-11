@@ -7,7 +7,7 @@ import { PayoutBatchModel } from '../models/PayoutBatch.js';
 import { ShipmentModel } from '../models/Shipment.js';
 import { issueAuthTokens } from '../services/authService.js';
 import { ensureDriverProfile, syncMissingDriverProfiles } from '../services/driverProfileService.js';
-import { enrichShipmentDoc } from '../services/shipmentPresenter.js';
+import { enrichShipmentDoc, enrichShipmentDocs } from '../services/shipmentPresenter.js';
 
 import { broadcastDriverShipmentLocations } from '../sockets/io.js';
 
@@ -142,7 +142,45 @@ export const listAvailableDrivers = asyncHandler(async (req: Request, res: Respo
 export const getDriverProfile = asyncHandler(async (req: Request, res: Response) => {
   const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError();
-  sendOk(res, driver);
+  const [user, completedCount, activeCount] = await Promise.all([
+    UserModel.findById(driver.userId).select({ name: 1, phone: 1, avatarUrl: 1, rating: 1 }).lean(),
+    ShipmentModel.countDocuments({ driverId: driver._id, status: 'delivered' }),
+    ShipmentModel.countDocuments({
+      driverId: driver._id,
+      status: { $in: ['assigned', 'arrived_pickup', 'picked_up', 'in_transit', 'arrived_dropoff'] },
+    }),
+  ]);
+  sendOk(res, {
+    ...driver.toObject(),
+    user: user
+      ? {
+          id: user._id.toString(),
+          name: user.name,
+          phone: user.phone,
+          avatarUrl: user.avatarUrl ?? null,
+          rating: user.rating ?? { average: 0, count: 0 },
+        }
+      : null,
+    stats: {
+      completedCount,
+      activeCount,
+    },
+  });
+});
+
+/**
+ * Private shipments list for THIS authenticated driver ONLY (never returns another driver's orders).
+ */
+export const getDriverShipments = asyncHandler(async (req: Request, res: Response) => {
+  const driver = await ensureDriverProfile(req.auth?.userId);
+  if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
+
+  const items = await ShipmentModel.find({ driverId: driver._id })
+    .sort({ updatedAt: -1 })
+    .limit(100)
+    .lean();
+
+  sendOk(res, await enrichShipmentDocs(items));
 });
 
 export const updateDriverDocuments = asyncHandler(async (req: Request, res: Response) => {

@@ -1,4 +1,4 @@
-import { Clock, Map, MapPin, Navigation, Package, Star, User } from "lucide-react";
+import { Clock, Map, MapPin, Navigation, Package, RefreshCw, Star, User } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -19,7 +19,8 @@ import { OfferCountdown } from "./OfferCountdown";
 
 export function AvailableOrdersTab({ online }: { online: boolean }) {
   const { t, i18n } = useTranslation();
-  const { offers, loading, lastUpdated, error } = useAvailableOrders(online);
+  const isAr = i18n.language.toLowerCase().startsWith("ar");
+  const { offers, loading, lastUpdated, error, refetch } = useAvailableOrders(online);
   const acceptMutation = useAcceptOrderMutation();
   const declineMutation = useDeclineOrderMutation();
   const { delivery, startFromOffer } = useActiveDelivery();
@@ -79,16 +80,28 @@ export function AvailableOrdersTab({ online }: { online: boolean }) {
             </span>
           ) : null}
         </p>
-        <Button
-          type="button"
-          variant={mapView ? "default" : "outline"}
-          size="sm"
-          className={cn(mapView && "bg-[#2563eb] hover:bg-[#2563eb]/90")}
-          onClick={() => setMapView((v) => !v)}
-        >
-          <Map className="h-4 w-4" />
-          {mapView ? t("driver.dashboard.available.listView") : t("driver.dashboard.available.mapView")}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={loading}
+            onClick={() => void refetch()}
+          >
+            <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
+            {isAr ? "تحديث" : "Refresh"}
+          </Button>
+          <Button
+            type="button"
+            variant={mapView ? "default" : "outline"}
+            size="sm"
+            className={cn(mapView && "bg-[#2563eb] hover:bg-[#2563eb]/90")}
+            onClick={() => setMapView((v) => !v)}
+          >
+            <Map className="h-4 w-4" />
+            {mapView ? t("driver.dashboard.available.listView") : t("driver.dashboard.available.mapView")}
+          </Button>
+        </div>
       </div>
 
       {mapView ? (
@@ -118,7 +131,27 @@ export function AvailableOrdersTab({ online }: { online: boolean }) {
               <Card key={o.id} className="border-border/80 shadow-md transition-shadow hover:shadow-lg">
                 <CardContent className="space-y-3 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-xs font-medium",
+                          o.isDirectAssignment
+                            ? "border-blue-300 bg-blue-50 text-blue-800"
+                            : "border-emerald-300 bg-emerald-50 text-emerald-800",
+                        )}
+                      >
+                        {o.isDirectAssignment
+                          ? isAr
+                            ? "موجّه لك مباشرة"
+                            : "Assigned to you"
+                          : isAr
+                            ? "طلب عام (غير محدد)"
+                            : "Open order"}
+                      </Badge>
+                      <Badge variant="secondary" className="font-mono">
+                        {o.trackingCode}
+                      </Badge>
                       <Badge variant="secondary" className="font-mono">
                         {packageTypeLabel}
                       </Badge>

@@ -110,15 +110,15 @@ export const shipmentsCreateController = asyncHandler(async (req: Request, res: 
     trackingCode = generateTrackingCode();
   }
 
-  // Link the order to exactly one driver: the one the sender chose, else the best available.
+  // If the sender chose a specific driver, lock the shipment exclusively to that driver.
+  // Otherwise leave `driverId` unassigned so it appears as an open order for nearby online drivers
+  // until one driver accepts it (strictly preventing silent lock to an offline/other driver).
   let linkedDriverId: string | null = null;
   if (req.body.driverId) {
     if (!(await isAssignableDriver(req.body.driverId))) {
       throw new ValidationError('السائق غير متاح', 'Selected driver is not available.');
     }
     linkedDriverId = req.body.driverId;
-  } else {
-    linkedDriverId = await pickDriverForShipment(pickup.city, pickup.location);
   }
 
   const pickupOtp = otpGenerator();
@@ -272,8 +272,9 @@ export const shipmentsRateController = asyncHandler(async (req: Request, res: Re
 
 /**
  * Offers for the authenticated driver:
- * - Pending shipments explicitly linked to THIS driver (selected by merchant or auto-dispatched to nearest driver)
- * - Unassigned pending shipments (legacy/fallback when no driver existed at creation time)
+ * - Pending shipments explicitly assigned to THIS driver (private — never shown to other drivers)
+ * - Pending unassigned shipments (`driverId` null/missing) so any available driver can accept them
+ * Sorted: direct orders for this driver first, then unassigned orders nearest to driver's GPS location.
  */
 export const shipmentsFeedController = asyncHandler(async (req: Request, res: Response) => {
   const driver = await ensureDriverProfile(req.auth?.userId);
@@ -290,7 +291,29 @@ export const shipmentsFeedController = asyncHandler(async (req: Request, res: Re
     .sort({ createdAt: -1 })
     .limit(50)
     .lean();
-  sendOk(res, await enrichShipmentDocs(offers));
+
+  const driverLoc =
+    driver.currentLocation?.lat != null && driver.currentLocation?.lng != null
+      ? { lat: driver.currentLocation.lat, lng: driver.currentLocation.lng }
+      : null;
+
+  const sorted = [...offers].sort((a, b) => {
+    const aDirect = a.driverId && String(a.driverId) === driver._id.toString() ? 0 : 1;
+    const bDirect = b.driverId && String(b.driverId) === driver._id.toString() ? 0 : 1;
+    if (aDirect !== bDirect) return aDirect - bDirect;
+
+    if (driverLoc) {
+      const aLoc = a.pickup?.location;
+      const bLoc = b.pickup?.location;
+      const aDist = aLoc?.lat != null && aLoc?.lng != null ? haversineKm(driverLoc, aLoc) : Infinity;
+      const bDist = bLoc?.lat != null && bLoc?.lng != null ? haversineKm(driverLoc, bLoc) : Infinity;
+      if (aDist !== bDist) return aDist - bDist;
+    }
+
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+
+  sendOk(res, await enrichShipmentDocs(sorted));
 });
 
 export const shipmentsAcceptController = asyncHandler(async (req: Request, res: Response) => {

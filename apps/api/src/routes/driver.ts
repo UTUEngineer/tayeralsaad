@@ -22,6 +22,8 @@ export function buildDriverRoutes(): Router {
 
   router.get('/driver/me', authenticate, requireRole('driver'), DriverController.getDriverProfile);
 
+  router.get('/driver/shipments', authenticate, requireRole('driver'), DriverController.getDriverShipments);
+
   router.patch(
     '/driver/documents',
     authenticate,

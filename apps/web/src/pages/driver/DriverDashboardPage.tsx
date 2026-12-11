@@ -16,7 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Switch } from "@/components/ui/switch";
 import { FEATURES } from "@/config/features";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useDriverDocumentsQuery } from "@/features/drivers/hooks";
+import { useDriverDocumentsQuery, useDriverProfileQuery } from "@/features/drivers/hooks";
 import { useDriverOnline } from "@/hooks/driver/useDriverOnline";
 import { formatAppCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ export function DriverDashboardPage() {
   const tab: TabValue = isTab(rawTab) ? rawTab : "available";
   const { online, setOnline } = useDriverOnline();
   const documentsQuery = useDriverDocumentsQuery();
+  const profileQuery = useDriverProfileQuery();
   const { delivery } = useActiveDelivery();
   const [completedScope, setCompletedScope] = useState<"today" | "week">("today");
 
@@ -55,20 +56,16 @@ export function DriverDashboardPage() {
   };
 
   const stats = useMemo(() => {
-    const todayEarnings = 142.5;
-    const completedToday = 5;
-    const completedWeek = 28;
-    const ratingAvg = 4.85;
-    const reviewCount = 127;
+    const p = profileQuery.data;
     return {
-      todayEarnings,
-      completedToday,
-      completedWeek,
-      activeOrder: delivery ? 1 : 0,
-      ratingAvg,
-      reviewCount,
+      todayEarnings: p?.earnings?.totalEarned ?? 0,
+      completedToday: p?.stats?.completedCount ?? 0,
+      completedWeek: p?.stats?.completedCount ?? 0,
+      activeOrder: delivery ? 1 : (p?.stats?.activeCount ?? 0),
+      ratingAvg: p?.user?.rating?.average ?? 0,
+      reviewCount: p?.user?.rating?.count ?? 0,
     };
-  }, [delivery]);
+  }, [delivery, profileQuery.data]);
 
   const todayEarningsFormatted = formatAppCurrency(stats.todayEarnings, i18n.language);
 

@@ -7,7 +7,9 @@ import i18n from "@/i18n/config";
 import {
   fetchDriverDocumentsApi,
   fetchDriverEarningsApi,
+  fetchDriverHistoryApi,
   fetchDriverOrdersBundleApi,
+  fetchDriverProfileApi,
   fetchDriverStatsApi,
   patchDriverDocumentsApi,
   uploadDriverDocumentFile,
@@ -22,7 +24,9 @@ const DRIVER_ROOT = ["drivers"] as const;
 
 export const driverKeys = {
   all: DRIVER_ROOT,
+  profile: () => [...DRIVER_ROOT, "profile"] as const,
   orders: () => [...DRIVER_ROOT, "orders"] as const,
+  history: () => [...DRIVER_ROOT, "history"] as const,
   earnings: (range: EarningsRange) => [...DRIVER_ROOT, "earnings", range] as const,
   stats: () => [...DRIVER_ROOT, "stats"] as const,
   documents: () => [...DRIVER_ROOT, "documents"] as const,
@@ -30,6 +34,28 @@ export const driverKeys = {
 
 function useIsDriver() {
   return useAuthStore((s) => s.user?.role === "DRIVER" || s.user?.role === "ADMIN");
+}
+
+export function useDriverProfileQuery() {
+  const token = useAuthStore((s) => s.accessToken);
+  const isDriver = useIsDriver();
+  return useQuery({
+    queryKey: driverKeys.profile(),
+    queryFn: () => fetchDriverProfileApi(),
+    enabled: !!token && isDriver,
+    retry: 0,
+  });
+}
+
+export function useDriverHistoryQuery() {
+  const token = useAuthStore((s) => s.accessToken);
+  const isDriver = useIsDriver();
+  return useQuery({
+    queryKey: driverKeys.history(),
+    queryFn: () => fetchDriverHistoryApi(),
+    enabled: !!token && isDriver,
+    retry: 0,
+  });
 }
 
 export function useDriverOrdersQuery(online: boolean) {
@@ -118,6 +144,8 @@ export function useAcceptOrderMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: driverKeys.orders() });
+      void qc.invalidateQueries({ queryKey: driverKeys.history() });
+      void qc.invalidateQueries({ queryKey: driverKeys.profile() });
     },
   });
 }
@@ -148,9 +176,18 @@ export function useDeclineOrderMutation() {
   });
 }
 
-export function orderDtoToAvailableOffer(o: OrderDTO): import("@/pages/driver/driverMock").AvailableOffer {
+export type EnrichedAvailableOffer = import("@/pages/driver/driverMock").AvailableOffer & {
+  trackingCode: string;
+  isDirectAssignment: boolean;
+  receiverName: string;
+};
+
+export function orderDtoToAvailableOffer(o: OrderDTO): EnrichedAvailableOffer {
   return {
     id: o.id,
+    trackingCode: o.trackingCode || o.id,
+    isDirectAssignment: Boolean(o.driver?.id),
+    receiverName: o.receiverName || "",
     pickupLabel: o.pickupAddress,
     dropLabel: o.dropAddress,
     distanceKm: 6 + (o.id.length % 7),
@@ -158,7 +195,7 @@ export function orderDtoToAvailableOffer(o: OrderDTO): import("@/pages/driver/dr
     currency: "IQD",
     packageType: o.packageType,
     senderRating: 4.75,
-    senderName: o.sender.name,
+    senderName: o.sender.name || "مرسل",
     etaMinutes: 12 + (o.id.charCodeAt(0) % 10),
     expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
   };

@@ -57,10 +57,12 @@ export function connectRealtime(getToken: () => string | null) {
 
   socket.on("shipment:status", () => {
     void queryClientRef?.invalidateQueries({ queryKey: orderKeys.all });
+    void queryClientRef?.invalidateQueries({ queryKey: ["drivers"] });
   });
 
   socket.on("shipment:driver_assigned", () => {
     void queryClientRef?.invalidateQueries({ queryKey: orderKeys.all });
+    void queryClientRef?.invalidateQueries({ queryKey: ["drivers"] });
   });
 
   socket.on("shipment:eta", () => {
