@@ -289,9 +289,9 @@
         "cta": "Review documents"
       },
       "documents": {
-        "d1": "Driver's license",
-        "d2": "Vehicle registration",
-        "d3": "Insurance"
+        "license": "Driver's license",
+        "vehicleReg": "Vehicle registration",
+        "driverId": "Driver ID"
       },
       "mobile": {
         "home": "Home",
@@ -388,12 +388,12 @@
         "verified": "Verified",
         "pending": "Pending",
         "expired": "Expired",
-        "missing": "Missing"
+        "missing": "Missing",
+        "rejected": "Rejected"
       },
-      "expiresOn": "Expires {{date}}",
-      "noExpiry": "No expiry on file",
+      "viewFile": "View file",
       "uploadTitle": "Upload or replace documents",
-      "uploadHint": "PDF or image, max 10 MB each (demo — not stored)",
+      "uploadHint": "PDF or image, up to 6 MB each. Upload only the documents you want to replace.",
       "submit": "Submit for verification",
       "verifiedPerks": "Verified drivers get priority access to premium routes and higher earnings multipliers."
     },
@@ -483,7 +483,8 @@
     "acceptTermsFix": "Please accept terms and fix errors",
     "acceptTermsPlace": "Accept terms to place order",
     "orderPlacedSuccess": "Order placed successfully",
-    "documentsSubmittedDemo": "Documents submitted for review (demo)",
+    "documentsSubmitted": "Documents submitted for review",
+    "documentsSubmitFailed": "Could not upload documents. Make sure you are registered as a driver, then try again.",
     "reassignDemo": "Reassign flow (demo)",
     "refundFlowDemo": "Refund flow (demo)",
     "markDisputeDemo": "Marked as dispute (demo)",
@@ -709,7 +710,7 @@
       "documentsMock": {
         "license": "Driving license",
         "vehicleReg": "Vehicle registration",
-        "insurance": "Insurance"
+        "driverId": "Driver ID"
       },
       "validation": { "rejectReasonMin": "Enter a reason (at least 3 characters)." }
     },

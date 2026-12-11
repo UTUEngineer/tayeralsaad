@@ -6,7 +6,11 @@ import { DriverModel } from '../models/Driver.js';
 import { UserModel } from '../models/User.js';
 import { notificationQueue } from '../queues/index.js';
 import { ShipmentModel } from '../models/Shipment.js';
-import { dispatchPendingShipmentToDrivers } from '../services/dispatchService.js';
+import {
+  isAssignableDriver,
+  notifyAssignedDriver,
+  pickDriverForShipment,
+} from '../services/dispatchService.js';
 import { haversineKm } from '../services/geo.js';
 import { enrichShipmentDoc, enrichShipmentDocs } from '../services/shipmentPresenter.js';
 import { quoteShipment } from '../services/pricingService.js';
@@ -103,6 +107,17 @@ export const shipmentsCreateController = asyncHandler(async (req: Request, res: 
     trackingCode = generateTrackingCode();
   }
 
+  // Link the order to exactly one driver: the one the sender chose, else the best available.
+  let linkedDriverId: string | null = null;
+  if (req.body.driverId) {
+    if (!(await isAssignableDriver(req.body.driverId))) {
+      throw new ValidationError('السائق غير متاح', 'Selected driver is not available.');
+    }
+    linkedDriverId = req.body.driverId;
+  } else {
+    linkedDriverId = await pickDriverForShipment(pickup.city, pickup.location);
+  }
+
   const pickupOtp = otpGenerator();
   const deliveryOtp = otpGenerator();
   const receiverPhone = normalizePhone(req.body.receiver.phone);
@@ -124,6 +139,7 @@ export const shipmentsCreateController = asyncHandler(async (req: Request, res: 
       status: 'pending',
     },
     status: 'pending',
+    driverId: linkedDriverId ? new mongoose.Types.ObjectId(linkedDriverId) : undefined,
     statusHistory: [
       {
         status: 'pending',
@@ -145,7 +161,7 @@ export const shipmentsCreateController = asyncHandler(async (req: Request, res: 
     })
     .catch(() => undefined);
 
-  void dispatchPendingShipmentToDrivers(shipment.id);
+  void notifyAssignedDriver(shipment.id);
 
   emitShipmentStatus(shipment.id, 'pending');
 
@@ -251,19 +267,16 @@ export const shipmentsRateController = asyncHandler(async (req: Request, res: Re
   sendOk(res, shipment);
 });
 
+/** Offers for the authenticated driver only: pending shipments linked to THIS driver. */
 export const shipmentsFeedController = asyncHandler(async (req: Request, res: Response) => {
-  const lat = typeof req.query.lat === 'number' ? req.query.lat : Number(req.query.lat);
-  const lng = typeof req.query.lng === 'number' ? req.query.lng : Number(req.query.lng);
-  const radius = typeof req.query.radius === 'number' ? req.query.radius : Number(req.query.radius);
+  const driver = await DriverModel.findOne({ userId: req.auth?.userId }).select({ _id: 1 }).lean();
+  if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
 
-  const pending = await ShipmentModel.find({ status: 'pending' }).limit(150).lean();
-  const filtered = pending.filter((s) => {
-    const pickupLoc = s.pickup.location;
-    if (pickupLoc?.lat === undefined || pickupLoc?.lng === undefined) return false;
-    const dist = haversineKm({ lat, lng }, { lat: pickupLoc.lat, lng: pickupLoc.lng });
-    return dist <= radius;
-  });
-  sendOk(res, filtered);
+  const offers = await ShipmentModel.find({ status: 'pending', driverId: driver._id })
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean();
+  sendOk(res, await enrichShipmentDocs(offers));
 });
 
 export const shipmentsAcceptController = asyncHandler(async (req: Request, res: Response) => {
@@ -273,7 +286,7 @@ export const shipmentsAcceptController = asyncHandler(async (req: Request, res: 
   const shipId = new mongoose.Types.ObjectId(req.params.id);
   const hist = pushedHistory('assigned', req.auth?.userId);
   const update = await ShipmentModel.updateOne(
-    { _id: shipId, status: 'pending' },
+    { _id: shipId, status: 'pending', driverId: driver._id },
     {
       $set: {
         status: 'assigned',

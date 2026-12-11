@@ -13,10 +13,11 @@ const vehicleSchema = new Schema(
 
 const documentsSchema = new Schema(
   {
-    idFrontUrl: { type: String, required: true },
-    idBackUrl: { type: String, required: true },
     licenseUrl: { type: String, required: true },
     vehicleRegUrl: { type: String, required: true },
+    // Not `required` at schema level so drivers registered before this field existed can still be saved;
+    // the apply/update validators enforce it for new submissions.
+    driverIdUrl: { type: String },
     verifiedAt: { type: Date },
     verifiedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },

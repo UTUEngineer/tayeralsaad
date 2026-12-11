@@ -7,6 +7,7 @@ import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
 
 import {
+  adminAssignShipmentSchema,
   adminCityPatchSchema,
   adminDisputesQuerySchema,
   adminDriverStatusSchema,
@@ -103,6 +104,14 @@ export function buildAdminRoutes(): Router {
     requireRole('admin'),
     validate('body', adminPayoutProcessSchema),
     AdminController.adminPayoutProcessController,
+  );
+
+  router.post(
+    '/admin/shipments/:id/assign',
+    authenticate,
+    requireRole('admin'),
+    validate('body', adminAssignShipmentSchema),
+    AdminController.adminAssignShipmentController,
   );
 
   return router;

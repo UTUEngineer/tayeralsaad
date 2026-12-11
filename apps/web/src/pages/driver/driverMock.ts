@@ -62,13 +62,6 @@ export type TransactionRow = {
   type: "credit" | "debit";
 };
 
-export type DriverDocument = {
-  id: string;
-  label: string;
-  status: "verified" | "pending" | "expired" | "missing";
-  expiresAt: string | null;
-};
-
 export type SenderReview = {
   id: string;
   senderName: string;
@@ -189,12 +182,6 @@ export const MOCK_TRANSACTIONS: TransactionRow[] = [
   { id: "t3", date: "2026-04-15", description: "Tip — SW-998877", amount: 5, type: "credit" },
 ];
 
-export const MOCK_DOCUMENTS: DriverDocument[] = [
-  { id: "d1", label: "Driver's license", status: "verified", expiresAt: "2027-06-01" },
-  { id: "d2", label: "Vehicle registration", status: "verified", expiresAt: "2026-12-31" },
-  { id: "d3", label: "Insurance", status: "expired", expiresAt: "2026-03-01" },
-];
-
 export const MOCK_REVIEWS: SenderReview[] = [
   {
     id: "r1",
@@ -214,6 +201,3 @@ export const MOCK_REVIEWS: SenderReview[] = [
   },
 ];
 
-export function needsVerificationBanner(docs: DriverDocument[]): boolean {
-  return docs.some((d) => d.status === "expired" || d.status === "missing");
-}

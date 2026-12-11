@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import mongoose from 'mongoose';
 
 import { CityModel } from '../models/City.js';
 import { DriverModel } from '../models/Driver.js';
@@ -8,7 +9,8 @@ import { UserModel } from '../models/User.js';
 
 import { sendOk } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { NotFoundError } from '../utils/httpError.js';
+import { NotFoundError, ValidationError } from '../utils/httpError.js';
+import { isAssignableDriver, notifyAssignedDriver } from '../services/dispatchService.js';
 import { adminResetUserPassword } from '../services/authService.js';
 
 export const adminOverviewController = asyncHandler(async (_req: Request, res: Response) => {
@@ -232,4 +234,20 @@ export const adminPayoutProcessController = asyncHandler(async (req: Request, re
   payout.processedAt = new Date();
   await payout.save();
   sendOk(res, payout);
+});
+
+/** Links a still-pending shipment to a specific approved driver (for orders nobody was auto-assigned to). */
+export const adminAssignShipmentController = asyncHandler(async (req: Request, res: Response) => {
+  const shipment = await ShipmentModel.findById(req.params.id);
+  if (!shipment) throw new NotFoundError();
+  if (shipment.status !== 'pending') {
+    throw new ValidationError('لا يمكن تغيير سائق شحنة قيد التنفيذ', 'Only pending shipments can be reassigned.');
+  }
+  if (!(await isAssignableDriver(req.body.driverId))) {
+    throw new ValidationError('السائق غير متاح', 'Selected driver is not available.');
+  }
+  shipment.driverId = new mongoose.Types.ObjectId(req.body.driverId);
+  await shipment.save();
+  void notifyAssignedDriver(shipment.id);
+  sendOk(res, shipment);
 });

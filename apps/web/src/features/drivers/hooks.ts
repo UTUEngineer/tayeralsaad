@@ -9,6 +9,9 @@ import {
   fetchDriverEarningsApi,
   fetchDriverOrdersBundleApi,
   fetchDriverStatsApi,
+  patchDriverDocumentsApi,
+  uploadDriverDocumentFile,
+  type DriverDocField,
   postAcceptOrderApi,
   postDeclineOrderApi,
 } from "@/features/drivers/api";
@@ -73,6 +76,24 @@ export function useDriverDocumentsQuery() {
   });
 }
 
+export function useSubmitDriverDocumentsMutation() {
+  const qc = useQueryClient();
+  const token = useAuthStore((s) => s.accessToken);
+  return useMutation({
+    mutationFn: async (files: Partial<Record<DriverDocField, File>>) => {
+      if (!token) throw new Error("Not authenticated");
+      const urls: Partial<Record<DriverDocField, string>> = {};
+      for (const [field, file] of Object.entries(files) as Array<[DriverDocField, File | undefined]>) {
+        if (file) urls[field] = await uploadDriverDocumentFile(file, token);
+      }
+      await patchDriverDocumentsApi(urls);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: driverKeys.documents() });
+    },
+  });
+}
+
 export function useAcceptOrderMutation() {
   const qc = useQueryClient();
   return useMutation({
@@ -134,7 +155,7 @@ export function orderDtoToAvailableOffer(o: OrderDTO): import("@/pages/driver/dr
     dropLabel: o.dropAddress,
     distanceKm: 6 + (o.id.length % 7),
     estimatedEarnings: o.price,
-    currency: "MYR",
+    currency: "IQD",
     packageType: o.packageType,
     senderRating: 4.75,
     senderName: o.sender.name,

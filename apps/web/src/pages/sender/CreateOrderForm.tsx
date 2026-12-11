@@ -1,9 +1,11 @@
-import { Loader2, MapPin, Package } from "lucide-react";
+import { Loader2, MapPin, Package, Truck } from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { getCities, type City } from "@/api";
+import { fetchAvailableDriversApi, type AvailableDriver } from "@/features/drivers/api";
 import { useCreateOrderMutation } from "@/features/orders/hooks";
 import { useQuote } from "@/features/orders/useQuote";
 import { cityCenter } from "@/features/orders/cityCenters";
@@ -38,7 +40,10 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
   const { auth } = useAuth();
   const createMutation = useCreateOrderMutation();
 
+  const [searchParams] = useSearchParams();
   const [cities, setCities] = useState<City[]>([]);
+  const [availableDrivers, setAvailableDrivers] = useState<AvailableDriver[]>([]);
+  const [selectedDriverId, setSelectedDriverId] = useState<string>(() => searchParams.get("driverId") ?? "");
 
   // Package
   const [pkgType, setPkgType] = useState<string>("");
@@ -69,6 +74,12 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
   useEffect(() => {
     void getCities().then(setCities).catch(() => setCities([]));
   }, []);
+
+  useEffect(() => {
+    void fetchAvailableDriversApi(pickupCity || undefined)
+      .then(setAvailableDrivers)
+      .catch(() => setAvailableDrivers([]));
+  }, [pickupCity]);
 
   // Default pickup city to the sender's home city once cities load.
   useEffect(() => {
@@ -153,6 +164,7 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
       ...quoteInput,
       receiver: { name: receiverName.trim(), phone: receiverPhone.trim() },
       paymentMethod: paymentMethod as CreateShipmentInput["paymentMethod"],
+      ...(selectedDriverId ? { driverId: selectedDriverId } : {}),
     };
     try {
       await createMutation.mutateAsync(payload);
@@ -329,6 +341,43 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
           ) : (
             <p className="text-sm text-muted-foreground">{t("orders.create.quoteLoading")}</p>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Optional Driver Selection */}
+      <Card className="border-primary/20 bg-primary/5">
+        <CardContent className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor="order-driver-select" className="flex items-center gap-2 text-sm font-semibold">
+              <Truck className="h-4 w-4 text-primary" />
+              {lang.toLowerCase().startsWith("ar") ? "اختيار السائق (اختياري)" : "Choose Driver (Optional)"}
+            </Label>
+            <Link
+              to="/dashboard/sender/drivers"
+              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {lang.toLowerCase().startsWith("ar") ? "تصفح جميع السائقين" : "Browse all drivers"}
+            </Link>
+          </div>
+          <NativeSelect
+            id="order-driver-select"
+            value={selectedDriverId}
+            onChange={(e) => setSelectedDriverId(e.target.value)}
+          >
+            <option value="">
+              {lang.toLowerCase().startsWith("ar")
+                ? "اختيار تلقائي (أقرب سائق متاح)"
+                : "Auto-assign (nearest available driver)"}
+            </option>
+            {availableDrivers.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.isOnline ? "🟢 " : "⚪ "}
+                {d.name}
+                {d.vehicle.model ? ` · ${d.vehicle.model}` : ""}
+                {d.rating.average > 0 ? ` (★ ${d.rating.average.toFixed(1)})` : ""}
+              </option>
+            ))}
+          </NativeSelect>
         </CardContent>
       </Card>
 

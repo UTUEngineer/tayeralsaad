@@ -34,10 +34,9 @@ export default function DriverApplyScreen() {
   const [model, setModel] = useState('');
   const [color, setColor] = useState('');
   const [urls, setUrls] = useState({
-    idFrontUrl: '',
-    idBackUrl: '',
     licenseUrl: '',
     vehicleRegUrl: '',
+    driverIdUrl: '',
   });
 
   const mut = useMutation({
@@ -112,10 +111,9 @@ export default function DriverApplyScreen() {
     plate.trim().length >= 3 &&
     model.trim().length >= 2 &&
     color.trim().length >= 2 &&
-    urls.idFrontUrl &&
-    urls.idBackUrl &&
     urls.licenseUrl &&
-    urls.vehicleRegUrl;
+    urls.vehicleRegUrl &&
+    urls.driverIdUrl;
 
   return (
     <Screen className="pb-10" edges={['top']}>
@@ -150,17 +148,14 @@ export default function DriverApplyScreen() {
 
         <Text className="mt-10 text-lg font-semibold text-ink">{t('driver.documents')}</Text>
 
-        <Button variant="secondary" containerClassName="mt-3" onPress={() => void attach('idFrontUrl')}>
-          {urls.idFrontUrl ? `✓ ${t('driver.docIdFront')}` : t('driver.docIdFront')}
-        </Button>
-        <Button variant="secondary" containerClassName="mt-3" onPress={() => void attach('idBackUrl')}>
-          {urls.idBackUrl ? `✓ ${t('driver.docIdBack')}` : t('driver.docIdBack')}
-        </Button>
         <Button variant="secondary" containerClassName="mt-3" onPress={() => void attach('licenseUrl')}>
           {urls.licenseUrl ? `✓ ${t('driver.docLicense')}` : t('driver.docLicense')}
         </Button>
-        <Button variant="secondary" containerClassName="mt-3 mb-24" onPress={() => void attach('vehicleRegUrl')}>
+        <Button variant="secondary" containerClassName="mt-3" onPress={() => void attach('vehicleRegUrl')}>
           {urls.vehicleRegUrl ? `✓ ${t('driver.docVehicleReg')}` : t('driver.docVehicleReg')}
+        </Button>
+        <Button variant="secondary" containerClassName="mt-3 mb-24" onPress={() => void attach('driverIdUrl')}>
+          {urls.driverIdUrl ? `✓ ${t('driver.docDriverId')}` : t('driver.docDriverId')}
         </Button>
       </ScrollView>
 

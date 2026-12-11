@@ -8,22 +8,38 @@ import {
 import { orderDtoSchema } from "@/features/orders/schemas";
 import { shipmentToOrderDto, unwrap, type RawShipment } from "@/lib/api/adapters";
 import { apiRequestUnchecked } from "@/lib/api/client";
+import { uploadMultipart } from "@/lib/api/upload";
+import axios from "axios";
 import { z } from "zod";
 
+function isNotFound(err: unknown): boolean {
+  return axios.isAxiosError(err) && err.response?.status === 404;
+}
+
 /**
- * Real API split: the driver's current job is GET /driver/active-shipment.
- * The "available" feed (GET /shipments/feed) requires live lat/lng/radius that
- * this bundle call doesn't have, so it's returned empty here (see missing caps).
+ * Driver orders: the driver's current job (GET /driver/active-shipment) plus the offers linked to
+ * THIS driver (GET /shipments/feed). The API never returns other drivers' orders.
+ * A 404 means the account has no driver profile yet, so there is nothing to show (not an error).
  */
 export async function fetchDriverOrdersBundleApi() {
-  const raw = await apiRequestUnchecked<unknown>({ method: "GET", url: "/driver/active-shipment" });
-  const active = unwrap<RawShipment | null>(raw);
-  const myDeliveries = active ? [orderDtoSchema.parse(shipmentToOrderDto(active))] : [];
-  return driverOrdersResponseSchema.parse({
-    kind: "driver",
-    myDeliveries,
-    available: [],
-  });
+  try {
+    const [activeRaw, feedRaw] = await Promise.all([
+      apiRequestUnchecked<unknown>({ method: "GET", url: "/driver/active-shipment" }),
+      apiRequestUnchecked<unknown>({ method: "GET", url: "/shipments/feed" }),
+    ]);
+    const active = unwrap<RawShipment | null>(activeRaw);
+    const offers = unwrap<RawShipment[]>(feedRaw);
+    return driverOrdersResponseSchema.parse({
+      kind: "driver",
+      myDeliveries: active ? [orderDtoSchema.parse(shipmentToOrderDto(active))] : [],
+      available: offers.map((o) => orderDtoSchema.parse(shipmentToOrderDto(o))),
+    });
+  } catch (err) {
+    if (isNotFound(err)) {
+      return driverOrdersResponseSchema.parse({ kind: "driver", myDeliveries: [], available: [] });
+    }
+    throw err;
+  }
 }
 
 /** Real API: PATCH /driver/online { isOnline }. */
@@ -51,6 +67,37 @@ type RawEarnings = {
   totalEarned?: number;
   recent?: Array<{ trackingCode?: string; pricing?: { total?: number } }>;
 };
+
+export type AvailableDriver = {
+  id: string;
+  name: string;
+  phone: string;
+  avatarUrl: string | null;
+  isOnline: boolean;
+  serviceCities: string[];
+  vehicle: {
+    type: string;
+    plate: string;
+    model: string;
+    color: string;
+  };
+  rating: {
+    average: number;
+    count: number;
+  };
+  completedCount: number;
+};
+
+/** Real API: GET /drivers/available?city=<cityKey> -> { ok, data: { items, total } } */
+export async function fetchAvailableDriversApi(city?: string): Promise<AvailableDriver[]> {
+  const raw = await apiRequestUnchecked<unknown>({
+    method: "GET",
+    url: "/drivers/available",
+    params: city ? { city } : undefined,
+  });
+  const data = unwrap<{ items?: AvailableDriver[] }>(raw);
+  return data.items ?? [];
+}
 
 /** Real API: GET /driver/earnings -> { available, pendingPayout, totalEarned, recent }. */
 export async function fetchDriverEarningsApi(range: EarningsRange) {
@@ -82,31 +129,51 @@ export async function fetchDriverStatsApi() {
   });
 }
 
-type RawDriverDocs = {
-  documents?: { idFrontUrl?: string; idBackUrl?: string; licenseUrl?: string; vehicleRegUrl?: string };
+type RawDriverProfile = {
+  status?: string;
+  documents?: { licenseUrl?: string; vehicleRegUrl?: string; driverIdUrl?: string; verifiedAt?: string };
 };
 
-/** Derived from GET /driver/me (the driver profile carries document URLs). */
+export const DRIVER_DOC_SLOTS = [
+  { id: "license", field: "licenseUrl", label: "Driver license" },
+  { id: "vehicleReg", field: "vehicleRegUrl", label: "Vehicle registration" },
+  { id: "driverId", field: "driverIdUrl", label: "Driver ID" },
+] as const;
+
+export type DriverDocField = (typeof DRIVER_DOC_SLOTS)[number]["field"];
+
+/** Derived from GET /driver/me. Always returns the three required slots; absent ones are "missing". */
 export async function fetchDriverDocumentsApi() {
-  const raw = await apiRequestUnchecked<unknown>({ method: "GET", url: "/driver/me" });
-  const profile = unwrap<RawDriverDocs>(raw);
+  let profile: RawDriverProfile = {};
+  try {
+    profile = unwrap<RawDriverProfile>(await apiRequestUnchecked<unknown>({ method: "GET", url: "/driver/me" }));
+  } catch (err) {
+    if (!isNotFound(err)) throw err;
+  }
   const d = profile.documents ?? {};
-  const entries: Array<{ id: string; label: string; url?: string }> = [
-    { id: "idFront", label: "ID (front)", url: d.idFrontUrl },
-    { id: "idBack", label: "ID (back)", url: d.idBackUrl },
-    { id: "license", label: "Driver license", url: d.licenseUrl },
-    { id: "vehicleReg", label: "Vehicle registration", url: d.vehicleRegUrl },
-  ];
-  const documents = entries
-    .filter((e) => !!e.url)
-    .map((e) =>
-      driverDocumentSchema.parse({
-        id: e.id,
-        label: e.label,
-        status: "pending" as const,
-        expiresAt: null,
-        url: e.url ?? null,
-      }),
-    );
+  const documents = DRIVER_DOC_SLOTS.map((slot) => {
+    const url = d[slot.field];
+    const status = !url
+      ? ("missing" as const)
+      : profile.status === "rejected"
+        ? ("rejected" as const)
+        : d.verifiedAt
+          ? ("verified" as const)
+          : ("pending" as const);
+    return driverDocumentSchema.parse({ id: slot.id, label: slot.label, status, expiresAt: null, url: url ?? null });
+  });
   return z.object({ documents: z.array(driverDocumentSchema) }).parse({ documents });
+}
+
+/** Uploads one file (POST /uploads) and returns its public URL. */
+export async function uploadDriverDocumentFile(file: File, accessToken: string): Promise<string> {
+  const fd = new FormData();
+  fd.append("file", file);
+  const raw = await uploadMultipart("/uploads", fd, accessToken);
+  return unwrap<{ url: string }>(raw).url;
+}
+
+/** Real API: PATCH /driver/documents — sends only the documents the driver replaced. */
+export async function patchDriverDocumentsApi(docs: Partial<Record<DriverDocField, string>>) {
+  await apiRequestUnchecked({ method: "PATCH", url: "/driver/documents", data: docs });
 }

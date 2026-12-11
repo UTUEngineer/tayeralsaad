@@ -3,11 +3,11 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
-import type { DriverDocument } from "@/pages/driver/driverMock";
+import type { DriverDocumentDTO } from "@/features/drivers/schemas";
 
-export function DriverVerificationBanner({ documents }: { documents: DriverDocument[] }) {
+export function DriverVerificationBanner({ documents }: { documents: DriverDocumentDTO[] }) {
   const { t } = useTranslation();
-  const problems = documents.filter((d) => d.status === "expired" || d.status === "missing");
+  const problems = documents.filter((d) => d.status === "expired" || d.status === "missing" || d.status === "rejected");
   if (problems.length === 0) return null;
 
   const labels = problems.map((d) => t(`driver.dashboard.documents.${d.id}`, { defaultValue: d.label }));

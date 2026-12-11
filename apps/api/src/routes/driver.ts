@@ -6,14 +6,29 @@ import { authenticate } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
 
-import { driverApplySchema, driverLocationSchema, driverOnlineSchema } from '../validators/schemas.js';
+import {
+  driverApplySchema,
+  driverDocumentsUpdateSchema,
+  driverLocationSchema,
+  driverOnlineSchema,
+} from '../validators/schemas.js';
 
 export function buildDriverRoutes(): Router {
   const router = Router();
 
+  router.get('/drivers/available', authenticate, DriverController.listAvailableDrivers);
+
   router.post('/driver/apply', authenticate, validate('body', driverApplySchema), DriverController.applyDriver);
 
   router.get('/driver/me', authenticate, requireRole('driver'), DriverController.getDriverProfile);
+
+  router.patch(
+    '/driver/documents',
+    authenticate,
+    requireRole('driver'),
+    validate('body', driverDocumentsUpdateSchema),
+    DriverController.updateDriverDocuments,
+  );
 
   router.get(
     '/driver/active-shipment',

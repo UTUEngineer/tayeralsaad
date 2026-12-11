@@ -25,8 +25,7 @@ const svcMultiplier = (): Record<string, number> => ({
 
 function docsSpec() {
   return {
-    idFrontUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
-    idBackUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+    driverIdUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
     licenseUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
     vehicleRegUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
   };

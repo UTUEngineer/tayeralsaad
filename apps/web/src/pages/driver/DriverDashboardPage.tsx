@@ -16,12 +16,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Switch } from "@/components/ui/switch";
 import { FEATURES } from "@/config/features";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useDriverDocumentsQuery } from "@/features/drivers/hooks";
 import { useDriverOnline } from "@/hooks/driver/useDriverOnline";
 import { formatAppCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useActiveDelivery } from "@/pages/driver/DriverDeliveryContext";
 import { DriverVerificationBanner } from "@/pages/driver/DriverVerificationBanner";
-import { MOCK_DOCUMENTS } from "@/pages/driver/driverMock";
 import { AvailableOrdersTab } from "@/pages/driver/tabs/AvailableOrdersTab";
 import { ActiveDeliveryTab } from "@/pages/driver/tabs/ActiveDeliveryTab";
 import { EarningsTab } from "@/pages/driver/tabs/EarningsTab";
@@ -40,6 +40,7 @@ export function DriverDashboardPage() {
   const rawTab = searchParams.get("tab");
   const tab: TabValue = isTab(rawTab) ? rawTab : "available";
   const { online, setOnline } = useDriverOnline();
+  const documentsQuery = useDriverDocumentsQuery();
   const { delivery } = useActiveDelivery();
   const [completedScope, setCompletedScope] = useState<"today" | "week">("today");
 
@@ -73,7 +74,7 @@ export function DriverDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <DriverVerificationBanner documents={MOCK_DOCUMENTS} />
+      <DriverVerificationBanner documents={documentsQuery.data?.documents ?? []} />
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>

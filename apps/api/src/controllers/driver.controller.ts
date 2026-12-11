@@ -83,15 +83,83 @@ export const applyDriver = asyncHandler(async (req: Request, res: Response) => {
   sendOk(res, payload);
 });
 
+/**
+ * Public (authenticated) directory of approved active drivers that senders/merchants
+ * can browse and select when creating a new shipment.
+ * Optional `?city=<cityKey>` filters drivers serving that city.
+ */
+export const listAvailableDrivers = asyncHandler(async (req: Request, res: Response) => {
+  const city = typeof req.query.city === 'string' && req.query.city.trim() ? req.query.city.trim() : undefined;
+  const filter: Record<string, unknown> = { status: 'active' };
+  if (city) {
+    filter.serviceCities = city;
+  }
+
+  const drivers = await DriverModel.find(filter).limit(100).lean();
+  const driverIds = drivers.map((d) => d._id);
+  const userIds = drivers.map((d) => d.userId).filter(Boolean);
+  const [users, deliveredAgg] = await Promise.all([
+    UserModel.find({ _id: { $in: userIds } })
+      .select({ name: 1, phone: 1, avatarUrl: 1, rating: 1 })
+      .lean(),
+    ShipmentModel.aggregate<{ _id: mongoose.Types.ObjectId; count: number }>([
+      { $match: { status: 'delivered', driverId: { $in: driverIds } } },
+      { $group: { _id: '$driverId', count: { $sum: 1 } } },
+    ]),
+  ]);
+  const userMap = new Map(users.map((u) => [u._id.toString(), u]));
+  const completedMap = new Map(deliveredAgg.map((row) => [row._id.toString(), row.count]));
+
+  const items = drivers
+    .map((d) => {
+      const user = userMap.get(d.userId.toString());
+      return {
+        id: d._id.toString(),
+        name: user?.name ?? 'سائق طير السعد',
+        phone: user?.phone ?? '',
+        avatarUrl: user?.avatarUrl ?? null,
+        isOnline: Boolean(d.isOnline),
+        serviceCities: d.serviceCities ?? [],
+        vehicle: d.vehicle ?? { type: 'car', plate: '', model: '', color: '' },
+        rating: user?.rating ?? { average: 0, count: 0 },
+        completedCount: completedMap.get(d._id.toString()) ?? 0,
+      };
+    })
+    .sort((a, b) => {
+      if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+      if ((b.rating.average ?? 0) !== (a.rating.average ?? 0)) {
+        return (b.rating.average ?? 0) - (a.rating.average ?? 0);
+      }
+      return b.completedCount - a.completedCount;
+    });
+
+  sendOk(res, { items, total: items.length });
+});
+
 export const getDriverProfile = asyncHandler(async (req: Request, res: Response) => {
   const driver = await DriverModel.findOne({ userId: req.auth?.userId });
   if (!driver) throw new NotFoundError();
   sendOk(res, driver);
 });
 
+export const updateDriverDocuments = asyncHandler(async (req: Request, res: Response) => {
+  const driver = await DriverModel.findOne({ userId: req.auth?.userId });
+  if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
+
+  for (const key of ['licenseUrl', 'vehicleRegUrl', 'driverIdUrl'] as const) {
+    if (req.body[key]) driver.set(`documents.${key}`, req.body[key]);
+  }
+  // New documents must be re-verified by an admin.
+  driver.set('documents.verifiedAt', undefined);
+  driver.set('documents.verifiedBy', undefined);
+  if (driver.status === 'active') driver.status = 'pending_review';
+  await driver.save();
+  sendOk(res, driver);
+});
+
 export const getActiveShipment = asyncHandler(async (req: Request, res: Response) => {
   const driver = await DriverModel.findOne({ userId: req.auth?.userId });
-  if (!driver) throw new NotFoundError();
+  if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
 
   const shipment = await ShipmentModel.findOne({
     driverId: driver._id,

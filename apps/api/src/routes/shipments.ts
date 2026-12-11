@@ -9,7 +9,6 @@ import { validate } from '../middleware/validate.js';
 import {
   cancelShipmentSchema,
   createShipmentSchema,
-  feedQuerySchema,
   quoteShipmentBodySchema,
   rateShipmentSchema,
   shipmentDeliverSchema,
@@ -56,7 +55,6 @@ export function buildShipmentsRoutes(): Router {
     '/shipments/feed',
     authenticate,
     requireRole('driver'),
-    validate('query', feedQuerySchema),
     ShipmentsController.shipmentsFeedController,
   );
 

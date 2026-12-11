@@ -31,7 +31,7 @@ export const driverStatsSchema = z.object({
 export const driverDocumentSchema = z.object({
   id: z.string(),
   label: z.string(),
-  status: z.enum(["pending", "verified", "expired", "rejected"]),
+  status: z.enum(["pending", "verified", "expired", "rejected", "missing"]),
   expiresAt: z.string().nullable(),
   url: z.string().nullable().optional(),
 });
@@ -39,3 +39,5 @@ export const driverDocumentSchema = z.object({
 export const toggleOnlineInputSchema = z.object({
   online: z.boolean(),
 });
+
+export type DriverDocumentDTO = z.infer<typeof driverDocumentSchema>;

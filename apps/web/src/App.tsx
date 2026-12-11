@@ -58,6 +58,7 @@ const DriverVehiclePage = lazyNamed(() => import("@/pages/driver/DriverVehiclePa
 const SenderAddressesPage = lazyNamed(() => import("@/pages/sender/SenderAddressesPage"), "SenderAddressesPage");
 const SenderCreateOrderPage = lazyNamed(() => import("@/pages/sender/SenderCreateOrderPage"), "SenderCreateOrderPage");
 const SenderDashboardPage = lazyNamed(() => import("@/pages/sender/SenderDashboardPage"), "SenderDashboardPage");
+const SenderDriversPage = lazyNamed(() => import("@/pages/sender/SenderDriversPage"), "SenderDriversPage");
 const SenderPaymentsPage = lazyNamed(() => import("@/pages/sender/SenderPaymentsPage"), "SenderPaymentsPage");
 const SenderSettingsPage = lazyNamed(() => import("@/pages/sender/SenderSettingsPage"), "SenderSettingsPage");
 const SenderShell = lazyNamed(() => import("@/pages/sender/SenderShell"), "SenderShell");
@@ -138,6 +139,7 @@ export default function App() {
               <Route index element={<SenderDashboardPage />} />
               <Route path="orders" element={<SenderDashboardPage />} />
               <Route path="create" element={<SenderCreateOrderPage />} />
+              <Route path="drivers" element={<SenderDriversPage />} />
               <Route path="addresses" element={<SenderAddressesPage />} />
               {FEATURES.paymentMethods ? <Route path="payments" element={<SenderPaymentsPage />} /> : null}
               <Route path="support" element={<SenderSupportPage />} />

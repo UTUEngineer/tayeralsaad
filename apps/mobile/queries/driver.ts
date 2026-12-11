@@ -39,8 +39,9 @@ export async function patchDriverOnline(isOnline: boolean): Promise<DriverMe> {
   return unwrapResponse<DriverMe>(res.data);
 }
 
-export async function fetchDriverFeed(lat: number, lng: number, radius = 15): Promise<Shipment[]> {
-  const res = await api.get('/shipments/feed', { params: { lat, lng, radius } });
+/** Offers linked to the signed-in driver only (the API never returns other drivers' orders). */
+export async function fetchDriverFeed(): Promise<Shipment[]> {
+  const res = await api.get('/shipments/feed');
   const data = unwrapResponse<unknown>(res.data);
   return Array.isArray(data) ? (data as Shipment[]) : [];
 }
@@ -85,11 +86,10 @@ export function useDriverOnlineToggle() {
   });
 }
 
-export function useDriverFeed(lat: number | null, lng: number | null) {
+export function useDriverFeed() {
   return useQuery({
-    queryKey: ['shipments', 'feed', lat, lng],
-    enabled: lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng),
-    queryFn: () => fetchDriverFeed(lat!, lng!),
+    queryKey: ['shipments', 'feed'],
+    queryFn: () => fetchDriverFeed(),
     staleTime: 15_000,
   });
 }

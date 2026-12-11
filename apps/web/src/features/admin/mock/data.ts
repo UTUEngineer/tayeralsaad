@@ -197,7 +197,7 @@ export const MOCK_AUDIT = [
 export const MOCK_DRIVER_DOCS = {
   license: { url: "#license", expiresOn: "2027-06-01" },
   vehicleReg: { url: "#reg", expiresOn: "2026-12-01" },
-  insurance: { url: "#ins", expiresOn: "2026-08-15" },
+  driverId: { url: "#id", expiresOn: "2030-01-01" },
 } as const;
 
 export type MockDriverDocKey = keyof typeof MOCK_DRIVER_DOCS;

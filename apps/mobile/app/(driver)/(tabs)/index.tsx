@@ -99,7 +99,7 @@ export default function DriverRequestsScreen() {
     void loadLoc();
   }, [loadLoc]);
 
-  const { data: feed = [], refetch: refetchFeed, isFetching } = useDriverFeed(loc?.lat ?? null, loc?.lng ?? null);
+  const { data: feed = [], refetch: refetchFeed, isFetching } = useDriverFeed();
 
   useDriverRequestSocket(mongo, loc?.lat ?? null, loc?.lng ?? null);
 

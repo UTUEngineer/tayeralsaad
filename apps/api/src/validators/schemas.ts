@@ -71,12 +71,20 @@ export const driverApplySchema = z.object({
     color: z.string(),
   }),
   documents: z.object({
-    idFrontUrl: z.string().url(),
-    idBackUrl: z.string().url(),
     licenseUrl: z.string().url(),
     vehicleRegUrl: z.string().url(),
+    driverIdUrl: z.string().url(),
   }),
 });
+
+/** Partial update of the driver's documents (license / vehicle registration / driver ID). */
+export const driverDocumentsUpdateSchema = z
+  .object({
+    licenseUrl: z.string().url().optional(),
+    vehicleRegUrl: z.string().url().optional(),
+    driverIdUrl: z.string().url().optional(),
+  })
+  .refine((v) => Object.values(v).some(Boolean), { message: 'at least one document is required' });
 
 export const driverOnlineSchema = z.object({
   isOnline: z.boolean(),
@@ -115,6 +123,8 @@ export const createShipmentSchema = shipmentQuoteFields
       phone: z.string(),
     }),
     paymentMethod: z.enum(['cash_on_delivery', 'zaincash', 'fastpay', 'fib', 'asia_hawala']),
+    /** Optional: sender picks a specific driver. Otherwise the system assigns one. */
+    driverId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
   })
   .superRefine((val, ctx) => {
     if (val.service === 'scheduled' && !val.scheduledFor) {
@@ -145,12 +155,6 @@ export const shipmentDeliverSchema = z.object({
 export const shipmentDisputeSchema = z.object({
   reason: z.string().min(3),
   photoUrls: z.array(z.string().url()).min(1),
-});
-
-export const feedQuerySchema = z.object({
-  lat: z.coerce.number(),
-  lng: z.coerce.number(),
-  radius: z.coerce.number().min(1).max(50).default(15),
 });
 
 export const shipmentsMineQuerySchema = paginationQuerySchema.extend({
@@ -214,3 +218,7 @@ export const adminCityPatchSchema = z
   .strict();
 
 export const mongoIdSchema = z.string().regex(/^[a-f0-9]{24}$/);
+
+export const adminAssignShipmentSchema = z.object({
+  driverId: z.string().regex(/^[a-f\d]{24}$/i),
+});
