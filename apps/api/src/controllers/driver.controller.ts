@@ -6,6 +6,8 @@ import { UserModel } from '../models/User.js';
 import { PayoutBatchModel } from '../models/PayoutBatch.js';
 import { ShipmentModel } from '../models/Shipment.js';
 import { issueAuthTokens } from '../services/authService.js';
+import { ensureDriverProfile, syncMissingDriverProfiles } from '../services/driverProfileService.js';
+import { enrichShipmentDoc } from '../services/shipmentPresenter.js';
 
 import { broadcastDriverShipmentLocations } from '../sockets/io.js';
 
@@ -89,7 +91,8 @@ export const applyDriver = asyncHandler(async (req: Request, res: Response) => {
  * Optional `?city=<cityKey>` filters drivers serving that city.
  */
 export const listAvailableDrivers = asyncHandler(async (req: Request, res: Response) => {
-  const city = typeof req.query.city === 'string' && req.query.city.trim() ? req.query.city.trim() : undefined;
+  await syncMissingDriverProfiles();
+  const city = typeof req.query.city === 'string' && req.query.city.trim() ? req.query.city.trim().toLowerCase() : undefined;
   const filter: Record<string, unknown> = { status: 'active' };
   if (city) {
     filter.serviceCities = city;
@@ -137,13 +140,13 @@ export const listAvailableDrivers = asyncHandler(async (req: Request, res: Respo
 });
 
 export const getDriverProfile = asyncHandler(async (req: Request, res: Response) => {
-  const driver = await DriverModel.findOne({ userId: req.auth?.userId });
+  const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError();
   sendOk(res, driver);
 });
 
 export const updateDriverDocuments = asyncHandler(async (req: Request, res: Response) => {
-  const driver = await DriverModel.findOne({ userId: req.auth?.userId });
+  const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
 
   for (const key of ['licenseUrl', 'vehicleRegUrl', 'driverIdUrl'] as const) {
@@ -158,7 +161,7 @@ export const updateDriverDocuments = asyncHandler(async (req: Request, res: Resp
 });
 
 export const getActiveShipment = asyncHandler(async (req: Request, res: Response) => {
-  const driver = await DriverModel.findOne({ userId: req.auth?.userId });
+  const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
 
   const shipment = await ShipmentModel.findOne({
@@ -166,11 +169,11 @@ export const getActiveShipment = asyncHandler(async (req: Request, res: Response
     status: { $in: ['assigned', 'arrived_pickup', 'picked_up', 'in_transit', 'arrived_dropoff'] },
   }).sort({ updatedAt: -1 });
 
-  sendOk(res, shipment ?? null);
+  sendOk(res, shipment ? await enrichShipmentDoc(shipment) : null);
 });
 
 export const toggleOnline = asyncHandler(async (req: Request, res: Response) => {
-  const driver = await DriverModel.findOne({ userId: req.auth?.userId });
+  const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError();
   driver.isOnline = req.body.isOnline;
   await driver.save();
@@ -178,7 +181,7 @@ export const toggleOnline = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const postDriverLocation = asyncHandler(async (req: Request, res: Response) => {
-  const driver = await DriverModel.findOne({ userId: req.auth?.userId });
+  const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError();
 
   driver.currentLocation = {
@@ -194,7 +197,7 @@ export const postDriverLocation = asyncHandler(async (req: Request, res: Respons
 });
 
 export const getDriverEarnings = asyncHandler(async (req: Request, res: Response) => {
-  const driver = await DriverModel.findOne({ userId: req.auth?.userId });
+  const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError();
 
   const available = driver.earnings?.available ?? 0;
@@ -219,7 +222,7 @@ export const getDriverEarnings = asyncHandler(async (req: Request, res: Response
 });
 
 export const requestPayoutBatch = asyncHandler(async (req: Request, res: Response) => {
-  const driver = await DriverModel.findOne({ userId: req.auth?.userId });
+  const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError();
   const balance = driver.earnings?.available ?? 0;
   if (balance <= 0) {

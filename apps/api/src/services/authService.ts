@@ -7,6 +7,7 @@ import type { Logger } from 'pino';
 
 import { env } from '../config/env.js';
 import { UserModel } from '../models/User.js';
+import { ensureDriverProfile } from './driverProfileService.js';
 import { HttpError, NotFoundError, UnauthorizedError } from '../utils/httpError.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { hashRefreshJti, signAccessToken, signRefreshToken, type RefreshTokenPayload } from '../utils/signTokens.js';
@@ -131,6 +132,9 @@ export async function signupOrUpsertVerifiedUser(params: {
       preferredLanguage: 'ar',
       defaultAddresses: [],
     });
+    if (user.role === 'driver') {
+      await ensureDriverProfile(user.id);
+    }
     return user;
   }
   if (normalizedName) user.name = normalizedName;
@@ -194,6 +198,9 @@ export async function registerWithPassword(params: {
     existing.passwordHash = await hashPassword(params.password);
     if (params.name.trim()) existing.name = params.name.trim();
     await existing.save();
+    if (existing.role === 'driver') {
+      await ensureDriverProfile(existing.id);
+    }
     return existing;
   }
   const passwordHash = await hashPassword(params.password);
@@ -205,6 +212,9 @@ export async function registerWithPassword(params: {
     preferredLanguage: 'ar',
     defaultAddresses: [],
   });
+  if (user.role === 'driver') {
+    await ensureDriverProfile(user.id);
+  }
   return user;
 }
 

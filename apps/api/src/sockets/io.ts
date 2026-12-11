@@ -5,6 +5,7 @@ import { Server as IOServer } from 'socket.io';
 import { dynamicSocketIoCorsOrigin } from '../config/corsDynamic.js';
 import { DriverModel } from '../models/Driver.js';
 import { ShipmentModel } from '../models/Shipment.js';
+import { ensureDriverProfile } from '../services/driverProfileService.js';
 import { verifyAccessToken } from '../utils/verifyTokens.js';
 
 let io: IOServer | undefined;
@@ -96,7 +97,7 @@ async function joinRoleRooms(socket: AppSocket) {
 
   if (role !== 'driver' || !userId) return;
 
-  const driver = await DriverModel.findOne({ userId }).select({ _id: 1 }).lean();
+  const driver = await ensureDriverProfile(userId);
   if (driver?._id) {
     await socket.join(`driver:${driver._id.toString()}`);
   }

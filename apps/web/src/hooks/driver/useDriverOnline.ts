@@ -1,19 +1,50 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { useAuthStore } from "@/features/auth/store";
+import { postDriverLocationApi, postDriverOnlineStatusApi } from "@/features/drivers/api";
+
 const KEY = "tairalsaad_driver_online";
 
 export function useDriverOnline() {
-  const [online, setOnlineState] = useState(true);
-
-  useEffect(() => {
+  const token = useAuthStore((s) => s.accessToken);
+  const role = useAuthStore((s) => s.user?.role);
+  const isDriver = role === "DRIVER" || role === "ADMIN";
+  const [online, setOnlineState] = useState<boolean>(() => {
     try {
       const v = localStorage.getItem(KEY);
-      if (v === "0") setOnlineState(false);
-      if (v === "1") setOnlineState(true);
+      if (v === "0") return false;
+      if (v === "1") return true;
     } catch {
       /* ignore */
     }
-  }, []);
+    return true;
+  });
+
+  // Sync online state to backend whenever driver opens dashboard or toggles online
+  useEffect(() => {
+    if (!token || !isDriver) return;
+    void postDriverOnlineStatusApi(online).catch(() => undefined);
+  }, [token, isDriver, online]);
+
+  // Share browser GPS location while online so nearest-driver dispatch can match accurately
+  useEffect(() => {
+    if (!token || !isDriver || !online) return;
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) return;
+
+    const pushPosition = () => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          void postDriverLocationApi(pos.coords.latitude, pos.coords.longitude).catch(() => undefined);
+        },
+        () => undefined,
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60_000 },
+      );
+    };
+
+    pushPosition();
+    const timer = window.setInterval(pushPosition, 45_000);
+    return () => window.clearInterval(timer);
+  }, [token, isDriver, online]);
 
   const setOnline = useCallback((next: boolean) => {
     setOnlineState(next);

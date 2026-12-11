@@ -29,7 +29,7 @@ export const driverKeys = {
 };
 
 function useIsDriver() {
-  return useAuthStore((s) => s.user?.role === "DRIVER");
+  return useAuthStore((s) => s.user?.role === "DRIVER" || s.user?.role === "ADMIN");
 }
 
 export function useDriverOrdersQuery(online: boolean) {

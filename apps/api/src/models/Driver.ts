@@ -3,18 +3,18 @@ import mongoose, { Schema } from 'mongoose';
 
 const vehicleSchema = new Schema(
   {
-    type: { type: String, enum: ['motorcycle', 'car', 'van'], required: true },
-    plate: { type: String, required: true },
-    model: { type: String, required: true },
-    color: { type: String, required: true },
+    type: { type: String, enum: ['motorcycle', 'car', 'van'], default: 'car' },
+    plate: { type: String, default: '' },
+    model: { type: String, default: '' },
+    color: { type: String, default: '' },
   },
   { _id: false },
 );
 
 const documentsSchema = new Schema(
   {
-    licenseUrl: { type: String, required: true },
-    vehicleRegUrl: { type: String, required: true },
+    licenseUrl: { type: String, default: '' },
+    vehicleRegUrl: { type: String, default: '' },
     // Not `required` at schema level so drivers registered before this field existed can still be saved;
     // the apply/update validators enforce it for new submissions.
     driverIdUrl: { type: String },
@@ -30,10 +30,10 @@ const driverSchema = new Schema(
     status: {
       type: String,
       enum: ['pending_review', 'active', 'suspended', 'rejected'],
-      default: 'pending_review',
+      default: 'active',
     },
-    vehicle: { type: vehicleSchema, required: true },
-    documents: { type: documentsSchema, required: true },
+    vehicle: { type: vehicleSchema, default: () => ({ type: 'car', plate: '', model: '', color: '' }) },
+    documents: { type: documentsSchema, default: () => ({ licenseUrl: '', vehicleRegUrl: '' }) },
     serviceCities: { type: [String], default: [], index: true },
     currentLocation: {
       lat: { type: Number },

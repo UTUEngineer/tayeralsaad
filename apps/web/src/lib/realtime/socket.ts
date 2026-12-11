@@ -76,6 +76,21 @@ export function connectRealtime(getToken: () => string | null) {
     void queryClientRef?.invalidateQueries({ queryKey: orderKeys.all });
   });
 
+  socket.on("driver:new_request", (payload: unknown) => {
+    void queryClientRef?.invalidateQueries({ queryKey: ["drivers"] });
+    const code =
+      payload &&
+      typeof payload === "object" &&
+      "shipment" in payload &&
+      (payload as { shipment?: { trackingCode?: string } }).shipment?.trackingCode;
+    const isAr = i18n.language.toLowerCase().startsWith("ar");
+    toast.info(
+      isAr
+        ? `وصل طلب توصيل جديد${code ? ` (${code})` : ""}!`
+        : `New delivery request received${code ? ` (${code})` : ""}!`,
+    );
+  });
+
   socket.on("notification:new", (payload: unknown) => {
     void queryClientRef?.invalidateQueries({ queryKey: orderKeys.notifications() });
     if (payload && typeof payload === "object" && "title" in payload) {

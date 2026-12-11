@@ -11,6 +11,7 @@ import {
   notifyAssignedDriver,
   pickDriverForShipment,
 } from '../services/dispatchService.js';
+import { ensureDriverProfile } from '../services/driverProfileService.js';
 import { haversineKm } from '../services/geo.js';
 import { enrichShipmentDoc, enrichShipmentDocs } from '../services/shipmentPresenter.js';
 import { quoteShipment } from '../services/pricingService.js';
@@ -269,12 +270,23 @@ export const shipmentsRateController = asyncHandler(async (req: Request, res: Re
   sendOk(res, shipment);
 });
 
-/** Offers for the authenticated driver only: pending shipments linked to THIS driver. */
+/**
+ * Offers for the authenticated driver:
+ * - Pending shipments explicitly linked to THIS driver (selected by merchant or auto-dispatched to nearest driver)
+ * - Unassigned pending shipments (legacy/fallback when no driver existed at creation time)
+ */
 export const shipmentsFeedController = asyncHandler(async (req: Request, res: Response) => {
-  const driver = await DriverModel.findOne({ userId: req.auth?.userId }).select({ _id: 1 }).lean();
+  const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
 
-  const offers = await ShipmentModel.find({ status: 'pending', driverId: driver._id })
+  const offers = await ShipmentModel.find({
+    status: 'pending',
+    $or: [
+      { driverId: driver._id },
+      { driverId: { $exists: false } },
+      { driverId: null },
+    ],
+  })
     .sort({ createdAt: -1 })
     .limit(50)
     .lean();
@@ -282,13 +294,21 @@ export const shipmentsFeedController = asyncHandler(async (req: Request, res: Re
 });
 
 export const shipmentsAcceptController = asyncHandler(async (req: Request, res: Response) => {
-  const driver = await DriverModel.findOne({ userId: req.auth?.userId });
+  const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError();
 
   const shipId = new mongoose.Types.ObjectId(req.params.id);
   const hist = pushedHistory('assigned', req.auth?.userId);
   const update = await ShipmentModel.updateOne(
-    { _id: shipId, status: 'pending', driverId: driver._id },
+    {
+      _id: shipId,
+      status: 'pending',
+      $or: [
+        { driverId: driver._id },
+        { driverId: { $exists: false } },
+        { driverId: null },
+      ],
+    },
     {
       $set: {
         status: 'assigned',

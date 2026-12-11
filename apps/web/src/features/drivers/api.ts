@@ -51,6 +51,15 @@ export async function postDriverOnlineStatusApi(online: boolean) {
   });
 }
 
+/** Real API: POST /driver/location { lat, lng }. */
+export async function postDriverLocationApi(lat: number, lng: number) {
+  await apiRequestUnchecked({
+    method: "POST",
+    url: "/driver/location",
+    data: { lat, lng },
+  });
+}
+
 /** Real API: POST /shipments/:id/accept. */
 export async function postAcceptOrderApi(orderId: string) {
   await apiRequestUnchecked({ method: "POST", url: `/shipments/${orderId}/accept` });

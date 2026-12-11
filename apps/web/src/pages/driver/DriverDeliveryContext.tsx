@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { useDriverOrdersQuery } from "@/features/drivers/hooks";
+import type { OrderDTO } from "@/features/orders/schemas";
 import type { ActiveDelivery, AvailableOffer, DeliveryStep } from "@/pages/driver/driverMock";
-import { MOCK_ACTIVE_DELIVERY } from "@/pages/driver/driverMock";
 
 const STEPS: DeliveryStep[] = [
   "navigate_pickup",
@@ -12,19 +13,57 @@ const STEPS: DeliveryStep[] = [
   "delivered",
 ];
 
+function statusToStep(status?: string): DeliveryStep {
+  switch (String(status ?? "").toUpperCase()) {
+    case "ASSIGNED":
+    case "ACCEPTED":
+      return "navigate_pickup";
+    case "ARRIVED_PICKUP":
+      return "arrived_pickup";
+    case "PICKED_UP":
+      return "picked_up";
+    case "IN_TRANSIT":
+      return "navigate_delivery";
+    case "ARRIVED_DROPOFF":
+      return "arrived_delivery";
+    case "DELIVERED":
+      return "delivered";
+    default:
+      return "navigate_pickup";
+  }
+}
+
+function orderDtoToActive(o: OrderDTO): ActiveDelivery {
+  const rec = o as OrderDTO & { recipientName?: string; recipientPhone?: string };
+  return {
+    id: o.id,
+    trackingCode: o.trackingCode || o.id,
+    pickupLabel: o.pickupAddress,
+    dropLabel: o.dropAddress,
+    senderName: o.sender.name,
+    senderPhone: o.sender.phone ?? "",
+    recipientName: rec.recipientName ?? "",
+    recipientPhone: rec.recipientPhone ?? "",
+    packageType: o.packageType,
+    earnings: o.price,
+    currency: "IQD",
+    currentStep: statusToStep(o.status),
+  };
+}
+
 function offerToActive(o: AvailableOffer): ActiveDelivery {
   return {
     id: o.id,
-    trackingCode: `SW-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+    trackingCode: o.id,
     pickupLabel: o.pickupLabel,
     dropLabel: o.dropLabel,
     senderName: o.senderName,
-    senderPhone: "+60120000000",
-    recipientName: "Recipient",
-    recipientPhone: "+60130000000",
+    senderPhone: "",
+    recipientName: "",
+    recipientPhone: "",
     packageType: o.packageType,
     earnings: o.estimatedEarnings,
-    currency: o.currency,
+    currency: o.currency || "IQD",
     currentStep: "navigate_pickup",
   };
 }
@@ -41,7 +80,17 @@ type Ctx = {
 const DriverDeliveryContext = createContext<Ctx | null>(null);
 
 export function DriverDeliveryProvider({ children }: { children: ReactNode }) {
-  const [delivery, setDelivery] = useState<ActiveDelivery | null>(MOCK_ACTIVE_DELIVERY);
+  const [delivery, setDelivery] = useState<ActiveDelivery | null>(null);
+  const ordersQuery = useDriverOrdersQuery(true);
+
+  useEffect(() => {
+    const active = ordersQuery.data?.myDeliveries?.[0];
+    if (active) {
+      setDelivery(orderDtoToActive(active));
+    } else if (ordersQuery.isFetched && !ordersQuery.isError) {
+      setDelivery(null);
+    }
+  }, [ordersQuery.data, ordersQuery.isFetched, ordersQuery.isError]);
 
   const advanceStep = useCallback(() => {
     setDelivery((d) => {
