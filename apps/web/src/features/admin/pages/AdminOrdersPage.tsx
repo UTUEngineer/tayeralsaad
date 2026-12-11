@@ -1,11 +1,19 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { OrderDTO } from "@/api";
-import { Download, MoreHorizontal, Package } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Download, Loader2, MoreHorizontal, Package, Truck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,11 +21,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { adminAssignShipmentDriverApi } from "@/features/admin/api";
 import { AdminHeader } from "@/features/admin/components/AdminHeader";
 import { ConfirmDialog } from "@/features/admin/components/ConfirmDialog";
 import { DataTable, normalizeOrderStatus, orderStatusLabel, OrderStatusBadge } from "@/components/shared";
+import { fetchAvailableDriversApi, type AvailableDriver } from "@/features/drivers/api";
 import { OrderQRCode } from "@/features/orders/components";
 import { PermissionGate } from "@/features/admin/components/PermissionGate";
 import { useOrders } from "@/features/admin/hooks/useOrders";
@@ -83,6 +94,34 @@ export function AdminOrdersPage() {
   const [maxAmt, setMaxAmt] = useState("");
   const [selected, setSelected] = useState<OrderDTO | null>(null);
   const [cancelTarget, setCancelTarget] = useState<OrderDTO | null>(null);
+  const [assignTarget, setAssignTarget] = useState<OrderDTO | null>(null);
+  const [assignDrivers, setAssignDrivers] = useState<AvailableDriver[]>([]);
+  const [assignDriverId, setAssignDriverId] = useState("");
+  const [assigning, setAssigning] = useState(false);
+
+  useEffect(() => {
+    if (!assignTarget) return;
+    setAssignDriverId("");
+    void fetchAvailableDriversApi()
+      .then(setAssignDrivers)
+      .catch(() => setAssignDrivers([]));
+  }, [assignTarget]);
+
+  async function handleAssignDriver() {
+    if (!assignTarget || !assignDriverId) return;
+    setAssigning(true);
+    try {
+      await adminAssignShipmentDriverApi(assignTarget.id, assignDriverId);
+      toast.success(`تم تعيين السائق للشحنة #${assignTarget.trackingCode}`);
+      setAssignTarget(null);
+      setAssignDriverId("");
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "فشل تعيين السائق");
+    } finally {
+      setAssigning(false);
+    }
+  }
 
   const cities = useMemo(() => {
     const s = new Set<string>();
@@ -185,7 +224,8 @@ export function AdminOrdersPage() {
               <DropdownMenuItem onClick={() => setSelected(row.original)}>
                 {t("admin.ordersPage.actions.viewDetails")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => toast.success(i18n.t("toasts.reassignDemo"))}>
+              <DropdownMenuItem onClick={() => setAssignTarget(row.original)}>
+                <Truck className="me-1.5 h-3.5 w-3.5" />
                 {t("admin.ordersPage.actions.reassignDriver")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => toast.success(i18n.t("toasts.refundFlowDemo"))}>
@@ -319,13 +359,27 @@ export function AdminOrdersPage() {
                     ? `${selected.sender.name || t("admin.ordersPage.dash")}${selected.sender.phone ? ` (${selected.sender.phone})` : ""}`
                     : t("admin.ordersPage.dash")}
                 </p>
-                <p>
-                  <span className="text-muted-foreground">{t("admin.ordersPage.driver")}: </span>
-                  {/* TODO: needs API population — driver name/phone not embedded on the shipment doc. */}
-                  {selected.driver && (selected.driver.name || selected.driver.phone)
-                    ? `${selected.driver.name || t("admin.ordersPage.dash")}${selected.driver.phone ? ` (${selected.driver.phone})` : ""}`
-                    : t("admin.ordersPage.dash")}
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p>
+                    <span className="text-muted-foreground">{t("admin.ordersPage.driver")}: </span>
+                    {/* TODO: needs API population — driver name/phone not embedded on the shipment doc. */}
+                    {selected.driver && (selected.driver.name || selected.driver.phone)
+                      ? `${selected.driver.name || t("admin.ordersPage.dash")}${selected.driver.phone ? ` (${selected.driver.phone})` : ""}`
+                      : t("admin.ordersPage.dash")}
+                  </p>
+                  {String(selected.status).toLowerCase() === "pending" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="gap-1.5 text-xs"
+                      onClick={() => setAssignTarget(selected)}
+                    >
+                      <Truck className="h-3.5 w-3.5" />
+                      تعيين سائق
+                    </Button>
+                  ) : null}
+                </div>
                 <p>
                   <span className="text-muted-foreground">{t("admin.ordersPage.pickup")}: </span>
                   {selected.pickupAddress}
@@ -371,6 +425,53 @@ export function AdminOrdersPage() {
           variant="destructive"
           onConfirm={() => toast.success(i18n.t("toasts.orderCancelledDemo"))}
         />
+
+        <Dialog open={!!assignTarget} onOpenChange={(o) => !o && setAssignTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>تعيين سائق للشحنة</DialogTitle>
+              <DialogDescription>
+                اختر سائقاً معتمداً لإسناد الشحنة{" "}
+                <span className="font-mono font-semibold text-foreground">#{assignTarget?.trackingCode}</span> إليه.
+                (متاح للشحنات المعلّقة فقط)
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 py-2">
+              <Label htmlFor="admin-assign-driver-select">السائق المتاح</Label>
+              <NativeSelect
+                id="admin-assign-driver-select"
+                value={assignDriverId}
+                onChange={(e) => setAssignDriverId(e.target.value)}
+              >
+                <option value="">— اختر سائقاً —</option>
+                {assignDrivers.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.isOnline ? "🟢 " : "⚪ "}
+                    {d.name}
+                    {d.vehicle.model ? ` · ${d.vehicle.model}` : ""}
+                    {d.rating.average > 0 ? ` (★ ${d.rating.average.toFixed(1)})` : ""}
+                  </option>
+                ))}
+              </NativeSelect>
+              {assignDrivers.length === 0 ? (
+                <p className="text-xs text-muted-foreground">لا يوجد سائقون معتمدون (active) حالياً.</p>
+              ) : null}
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setAssignTarget(null)} disabled={assigning}>
+                إلغاء
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void handleAssignDriver()}
+                disabled={assigning || !assignDriverId}
+              >
+                {assigning ? <Loader2 className="me-1.5 h-4 w-4 animate-spin" /> : null}
+                تأكيد التعيين
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </PermissionGate>
   );

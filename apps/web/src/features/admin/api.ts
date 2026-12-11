@@ -60,6 +60,16 @@ export async function adminResetUserPasswordApi(userId: string, newPassword: str
   unwrap(raw);
 }
 
+/** Real API: POST /admin/shipments/:id/assign */
+export async function adminAssignShipmentDriverApi(shipmentId: string, driverId: string): Promise<void> {
+  const raw = await apiRequestUnchecked<unknown>({
+    method: "POST",
+    url: `/admin/shipments/${encodeURIComponent(shipmentId)}/assign`,
+    data: { driverId },
+  });
+  unwrap(raw);
+}
+
 /** MISSING CAPABILITY: no promotions endpoint on the API. */
 export async function fetchPromotionsApi() {
   return z.array(promotionSchema).parse([]);
