@@ -29,6 +29,7 @@ export const quoteInputSchema = z.object({
   package: packageInputSchema,
   service: z.enum(["standard", "express", "scheduled"]),
   scheduledFor: z.string().optional(),
+  customPrice: z.number().min(0).optional(),
 });
 
 export const createShipmentInputSchema = quoteInputSchema.extend({

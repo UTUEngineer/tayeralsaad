@@ -82,6 +82,7 @@ export const shipmentsQuoteController = asyncHandler(async (req: Request, res: R
     dropoff: dropoff.location,
     packageType: req.body.package.type,
     service: req.body.service,
+    customPrice: req.body.customPrice ?? req.body.package?.declaredValue,
   });
 
   sendOk(res, quote);
@@ -98,6 +99,7 @@ export const shipmentsCreateController = asyncHandler(async (req: Request, res: 
     dropoff: dropoff.location,
     packageType: req.body.package.type,
     service: req.body.service,
+    customPrice: req.body.customPrice ?? req.body.package?.declaredValue,
   });
 
   let trackingCode = generateTrackingCode();

@@ -1,4 +1,4 @@
-import { Loader2, MapPin, Package, Truck } from "lucide-react";
+import { DollarSign, Loader2, Package, Truck } from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { getCities, type City } from "@/api";
 import { fetchAvailableDriversApi, type AvailableDriver } from "@/features/drivers/api";
 import { useCreateOrderMutation } from "@/features/orders/hooks";
-import { useQuote } from "@/features/orders/useQuote";
 import { cityCenter } from "@/features/orders/cityCenters";
 import type { LatLng } from "@/features/orders/components/LocationPicker";
 import type { CreateShipmentInput, QuoteInput } from "@/features/orders/createSchemas";
@@ -88,14 +87,20 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
     }
   }, [auth?.user.cityId, cities, pickupCity]);
 
+  const isAr = lang.toLowerCase().startsWith("ar");
+  const parsedPrice =
+    declaredValue.trim() !== "" && Number.isFinite(Number(declaredValue)) && Number(declaredValue) >= 0
+      ? Math.round(Number(declaredValue))
+      : null;
+
   const scheduledOk = service !== "scheduled" || !!scheduledFor;
 
-  // Build the quote payload only when the API's required fields are all present.
+  // Build the shipment payload with the exact manual price (no distance-based quote).
   const quoteInput: QuoteInput | null = useMemo(() => {
     if (!pickupCity || !pickupArea || !pickupPin) return null;
     if (!dropCity || !dropArea || !dropPin) return null;
     if (!pkgType || !weightTier || !service) return null;
-    if (!scheduledOk) return null;
+    if (!scheduledOk || parsedPrice === null) return null;
     return {
       pickup: {
         city: pickupCity,
@@ -113,20 +118,17 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
         type: pkgType as QuoteInput["package"]["type"],
         weightTier: weightTier as QuoteInput["package"]["weightTier"],
         ...(description ? { description } : {}),
-        ...(declaredValue && Number.isFinite(Number(declaredValue))
-          ? { declaredValue: Number(declaredValue) }
-          : {}),
+        declaredValue: parsedPrice,
       },
       service: service as QuoteInput["service"],
       ...(service === "scheduled" && scheduledFor ? { scheduledFor: new Date(scheduledFor).toISOString() } : {}),
+      customPrice: parsedPrice,
     };
   }, [
     pickupCity, pickupArea, pickupStreet, pickupPin,
     dropCity, dropArea, dropStreet, dropPin,
-    pkgType, weightTier, description, declaredValue, service, scheduledFor, scheduledOk,
+    pkgType, weightTier, description, parsedPrice, service, scheduledFor, scheduledOk,
   ]);
-
-  const quote = useQuote(quoteInput);
 
   /** Returns a localized reason when submit must be blocked, or null when ready. */
   function submitBlockReason(): string | null {
@@ -135,13 +137,11 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
     if (!dropCity || !dropArea) return t("orders.create.missingDropoffAddress");
     if (!dropPin) return t("orders.create.missingDropoffPin");
     if (!pkgType || !weightTier) return t("orders.create.missingPackage");
+    if (parsedPrice === null) {
+      return isAr ? "يرجى إدخال السعر المحدد للطلب (د.ع)" : "Please enter the specified order price (IQD).";
+    }
     if (service === "scheduled" && !scheduledFor) return t("orders.create.fixErrors");
     if (!quoteInput) return t("orders.create.quoteHintIncomplete");
-    if (quote.isFetching) return t("orders.create.quoteLoading");
-    if (quote.isError) {
-      return quote.error instanceof Error ? quote.error.message : t("orders.create.missingQuote");
-    }
-    if (!quote.data) return t("orders.create.missingQuote");
     if (!receiverName.trim() || receiverPhone.trim().length < 5) return t("orders.create.fixErrors");
     if (!acceptTerms) return t("toasts.acceptTermsPlace", { defaultValue: "Please accept the terms." });
     return null;
@@ -156,14 +156,15 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
       toast.error(blocked);
       return;
     }
-    if (!quoteInput || !quote.data) {
-      toast.error(t("orders.create.missingQuote"));
+    if (!quoteInput || parsedPrice === null) {
+      toast.error(isAr ? "يرجى إدخال السعر المحدد للطلب" : "Please enter the order price.");
       return;
     }
     const payload: CreateShipmentInput = {
       ...quoteInput,
       receiver: { name: receiverName.trim(), phone: receiverPhone.trim() },
       paymentMethod: paymentMethod as CreateShipmentInput["paymentMethod"],
+      customPrice: parsedPrice,
       ...(selectedDriverId ? { driverId: selectedDriverId } : {}),
     };
     try {
@@ -314,33 +315,36 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
         ) : null}
       </section>
 
-      {/* Live quote */}
-      <Card className="border-primary/20">
+      {/* Manual Fixed Price Card (no distance calculation) */}
+      <Card className="border-primary/30 bg-card">
         <CardContent className="space-y-3 p-4">
-          <div className="flex items-center gap-2 font-medium">
-            <MapPin className="h-4 w-4 text-primary" /> {t("orders.create.quoteTitle")}
-            {quote.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          <div className="flex items-center gap-2 font-semibold">
+            <DollarSign className="h-4 w-4 text-primary" />
+            {isAr ? "السعر المحدد للطلب / السلع (د.ع)" : "Specified Order / Goods Price (IQD)"}
           </div>
-          {!quoteInput ? (
-            <p className="text-sm text-muted-foreground">{t("orders.create.quoteHintIncomplete")}</p>
-          ) : quote.isError ? (
-            <p className="text-sm text-destructive">
-              {quote.error instanceof Error ? quote.error.message : t("toasts.requestFailed")}
-            </p>
-          ) : quote.data ? (
-            <ul className="space-y-1 text-sm">
-              <li className="flex justify-between">
-                <span className="text-muted-foreground">{t("orders.create.quoteEta")}</span>
-                <span>{t("orders.create.quoteEtaValue", { minutes: quote.data.etaMinutes })}</span>
-              </li>
-              <li className="flex justify-between border-t pt-2 text-base font-semibold">
-                <span>{t("orders.create.quoteTotal")}</span>
-                <span className="text-primary">{formatAppCurrency(quote.data.pricing.total, lang)}</span>
-              </li>
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t("orders.create.quoteLoading")}</p>
-          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="order-custom-price" className="text-xs text-muted-foreground">
+              {isAr
+                ? "أدخل السعر المطلوب يدوياً بالدينار العراقي (لا يُحسب حسب المسافة)"
+                : "Enter the exact amount manually in IQD (not calculated by distance)"}
+            </Label>
+            <Input
+              id="order-custom-price"
+              type="number"
+              min={0}
+              step={250}
+              inputMode="numeric"
+              placeholder={isAr ? "مثال: 25000" : "e.g. 25000"}
+              value={declaredValue}
+              onChange={(e) => setDeclaredValue(e.target.value)}
+            />
+          </div>
+          {parsedPrice !== null ? (
+            <div className="flex items-center justify-between border-t pt-2 text-base font-bold">
+              <span>{isAr ? "المبلغ النهائي المحدد:" : "Final Specified Amount:"}</span>
+              <span className="text-primary">{formatAppCurrency(parsedPrice, lang)}</span>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

@@ -108,6 +108,8 @@ const shipmentQuoteFields = z.object({
   package: shipmentPackageQuoteSchema,
   service: z.enum(['standard', 'express', 'scheduled']),
   scheduledFor: z.coerce.date().optional(),
+  /** Manual / fixed price entered by the merchant in IQD (replaces distance pricing). */
+  customPrice: z.coerce.number().min(0).max(50_000_000).optional(),
 });
 
 export const quoteShipmentBodySchema = shipmentQuoteFields.superRefine((val, ctx) => {

@@ -5,9 +5,7 @@ import { NotFoundError } from '../utils/httpError.js';
 
 import { etaMinutes, haversineKm } from './geo.js';
 
-const DEFAULT_SURGE = 118;
-
-async function resolveCityPricing(cityKey: string): Promise<{ cityPricing: ParsedCityPricing }> {
+async function resolveCityBaseFare(cityKey: string): Promise<number> {
   const key = cityKey.trim().toLowerCase();
   const doc = await CityModel.findOne({ key, active: true }).lean();
 
@@ -19,63 +17,37 @@ async function resolveCityPricing(cityKey: string): Promise<{ cityPricing: Parse
     );
   }
 
-  const packageMultipliers = doc.pricing.packageMultipliers as Record<string, number>;
-  const serviceMultipliers = doc.pricing.serviceMultipliers as Record<string, number>;
-
-  return {
-    cityPricing: {
-      baseFare: doc.pricing.baseFare,
-      perKm: doc.pricing.perKm,
-      minimumFare: doc.pricing.minimumFare,
-      packageMultipliers,
-      serviceMultipliers,
-    },
-  };
+  return Math.round(doc.pricing.baseFare);
 }
 
-type ParsedCityPricing = {
-  baseFare: number;
-  perKm: number;
-  minimumFare: number;
-  packageMultipliers: Record<string, number>;
-  serviceMultipliers: Record<string, number>;
-};
-
-function readMultiplier(map: Record<string, number>, k: string, fallback = 1): number {
-  const v = Number(map[k]);
-  return Number.isFinite(v) && v > 0 ? v : fallback;
-}
-
+/**
+ * Fixed / manual pricing — NO distance multiplier and NO surge.
+ * Uses the exact price specified by the merchant (`customPrice` / `declaredValue`),
+ * or falls back to the city's fixed `baseFare` when no manual price is provided.
+ */
 export async function quoteShipment(input: {
   pickupCity: string;
   pickup: { lat: number; lng: number };
   dropoff: { lat: number; lng: number };
   packageType: string;
   service: string;
+  customPrice?: number | undefined;
 }): Promise<QuoteResponse> {
-  const { cityPricing } = await resolveCityPricing(input.pickupCity);
-
+  const fixedBaseFare = await resolveCityBaseFare(input.pickupCity);
   const distanceKm = haversineKm(input.pickup, input.dropoff);
-  const pkgMult = readMultiplier(cityPricing.packageMultipliers, input.packageType);
-  const servMult = readMultiplier(cityPricing.serviceMultipliers, input.service);
 
-  const distanceAmount = Math.round(distanceKm * cityPricing.perKm);
-  const basePortion = Math.round(cityPricing.baseFare);
-  let subtotal = basePortion + distanceAmount;
+  const hasCustomPrice =
+    typeof input.customPrice === 'number' && Number.isFinite(input.customPrice) && input.customPrice >= 0;
 
-  subtotal = Math.ceil(subtotal * pkgMult * servMult);
-  const surge = DEFAULT_SURGE;
-  let total = Math.ceil((subtotal * surge) / 100);
-  if (total < cityPricing.minimumFare) total = cityPricing.minimumFare;
-
+  const total = hasCustomPrice ? Math.round(input.customPrice!) : fixedBaseFare;
   const driverPayout = Math.floor(total * 0.8);
 
   return {
     pricing: {
-      base: basePortion,
-      distance: distanceAmount,
+      base: total,
+      distance: 0,
       surcharge: 0,
-      surge,
+      surge: 0,
       total,
       driverPayout,
     },
