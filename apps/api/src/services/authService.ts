@@ -180,14 +180,21 @@ export async function registerWithPassword(params: {
   role: 'sender' | 'driver';
 }) {
   const normalized = normalizePhone(params.phone);
-  const existing = await UserModel.findOne({ phone: normalized }).lean();
+  const existing = await UserModel.findOne({ phone: normalized }).select('+passwordHash');
   if (existing) {
-    throw new HttpError(
-      409,
-      'PHONE_ALREADY_REGISTERED',
-      'رقم الهاتف مسجل مسبقاً، يرجى تسجيل الدخول',
-      'This phone number is already registered. Please sign in.',
-    );
+    if (existing.passwordHash || existing.role === 'admin') {
+      throw new HttpError(
+        409,
+        'PHONE_ALREADY_REGISTERED',
+        'رقم الهاتف مسجل مسبقاً، يرجى تسجيل الدخول',
+        'This phone number is already registered. Please sign in.',
+      );
+    }
+    // Legacy account created via OTP/seed without a password yet: allow setting password once.
+    existing.passwordHash = await hashPassword(params.password);
+    if (params.name.trim()) existing.name = params.name.trim();
+    await existing.save();
+    return existing;
   }
   const passwordHash = await hashPassword(params.password);
   const user = await UserModel.create({

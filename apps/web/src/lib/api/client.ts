@@ -50,10 +50,24 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 apiClient.interceptors.response.use(
   (res) => res,
-  async (error: AxiosError<{ error?: string; message?: string }>) => {
+  async (
+    error: AxiosError<{
+      error?: string | { message?: string; messageEn?: string; code?: string };
+      message?: string;
+    }>,
+  ) => {
     const status = error.response?.status;
-    const raw = error.response?.data?.error ?? error.response?.data?.message;
-    const serverMsg = typeof raw === "string" && raw.trim() ? raw.trim() : undefined;
+    const rawErr = error.response?.data?.error;
+    const isAr = i18n.language?.toLowerCase().startsWith("ar");
+    let serverMsg: string | undefined;
+    if (typeof rawErr === "string" && rawErr.trim()) {
+      serverMsg = rawErr.trim();
+    } else if (rawErr && typeof rawErr === "object") {
+      const picked = isAr ? rawErr.message ?? rawErr.messageEn : rawErr.messageEn ?? rawErr.message;
+      if (typeof picked === "string" && picked.trim()) serverMsg = picked.trim();
+    } else if (typeof error.response?.data?.message === "string" && error.response.data.message.trim()) {
+      serverMsg = error.response.data.message.trim();
+    }
     const reqUrl = error.config?.url ?? "";
 
     const isLoginOrRegister =
