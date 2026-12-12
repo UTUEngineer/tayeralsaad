@@ -14,8 +14,26 @@ function toPlain(doc: unknown): LeanShipment {
   return (typeof raw.toObject === 'function' ? raw.toObject() : doc) as LeanShipment;
 }
 
+export type EnrichShipmentOptions = {
+  /**
+   * - `'all'`: removes both `pickupOtp` and `deliveryOtp` (MANDATORY for all driver responses).
+   * - `'pickup_only'`: removes `pickupOtp` while keeping `deliveryOtp` (for receivers).
+   */
+  stripOtps?: 'all' | 'pickup_only';
+};
+
+export function sanitizeShipmentForDriver(doc: unknown): Record<string, unknown> {
+  const obj = { ...toPlain(doc) };
+  delete obj.pickupOtp;
+  delete obj.deliveryOtp;
+  return obj;
+}
+
 /** Attach sender contact fields and populated driver card for mobile receiver UX. */
-export async function enrichShipmentDocs(docs: unknown[]): Promise<Record<string, unknown>[]> {
+export async function enrichShipmentDocs(
+  docs: unknown[],
+  options?: EnrichShipmentOptions,
+): Promise<Record<string, unknown>[]> {
   if (!docs.length) return [];
 
   const plain = docs.map(toPlain);
@@ -78,11 +96,21 @@ export async function enrichShipmentDocs(docs: unknown[]): Promise<Record<string
       };
     }
 
+    if (options?.stripOtps === 'all') {
+      delete enriched.pickupOtp;
+      delete enriched.deliveryOtp;
+    } else if (options?.stripOtps === 'pickup_only') {
+      delete enriched.pickupOtp;
+    }
+
     return enriched;
   });
 }
 
-export async function enrichShipmentDoc(doc: unknown): Promise<Record<string, unknown>> {
-  const [enriched] = await enrichShipmentDocs([doc]);
+export async function enrichShipmentDoc(
+  doc: unknown,
+  options?: EnrichShipmentOptions,
+): Promise<Record<string, unknown>> {
+  const [enriched] = await enrichShipmentDocs([doc], options);
   return enriched ?? {};
 }

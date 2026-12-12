@@ -57,6 +57,10 @@ export function normalizeOrderStatus(raw: string): OrderStatusUi {
       return "pending";
     case "ASSIGNED":
       return "assigned";
+    case "ARRIVED_PICKUP":
+      return "assigned";
+    case "ARRIVED_DROPOFF":
+      return "in_transit";
     case "PICKED_UP":
       return "picked_up";
     case "IN_TRANSIT":

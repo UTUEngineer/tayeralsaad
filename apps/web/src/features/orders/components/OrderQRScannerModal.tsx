@@ -4,6 +4,7 @@ import { QrCode, Camera, Upload, X, AlertCircle, CheckCircle2 } from "lucide-rea
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { apiRequestUnchecked } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -28,7 +29,7 @@ export const OrderQRScannerModal: React.FC<OrderQRScannerModalProps> = ({
   const readerElementId = "qr-reader-region";
 
   // Process scanned text (JSON or URL or Code string)
-  const handleScannedResult = (decodedText: string) => {
+  const handleScannedResult = async (decodedText: string) => {
     setScannedResult(decodedText);
     toast.success("تم مسح رمز QR بنجاح!");
 
@@ -58,7 +59,14 @@ export const OrderQRScannerModal: React.FC<OrderQRScannerModalProps> = ({
       onScannedOrder(trackingCodeOrId, rawObj);
     } else {
       // Default action: navigate to public tracking or dashboard order detail
-      navigate(`/track/${trackingCodeOrId}`);
+      let target = trackingCodeOrId;
+      try {
+        const r: any = await apiRequestUnchecked({ method: "GET", url: `/shipments/by-label/${encodeURIComponent(target)}` });
+        target = (r?.data ?? r).trackingCode ?? target;
+      } catch {
+        /* not a linked label: treat as tracking code */
+      }
+      navigate(`/track/${target}`);
     }
 
     stopCamera();
@@ -226,6 +234,15 @@ export const OrderQRScannerModal: React.FC<OrderQRScannerModalProps> = ({
             )}
           </TabsContent>
         </Tabs>
+        <input
+          dir="ltr"
+          className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+          placeholder="أو اكتب رقم الملصق (أو امسحه بقارئ USB) ثم Enter"
+          onKeyDown={(e) => {
+            const v = e.currentTarget.value.trim();
+            if (e.key === "Enter" && v) handleScannedResult(v);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

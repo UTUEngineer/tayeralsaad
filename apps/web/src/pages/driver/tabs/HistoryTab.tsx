@@ -3,6 +3,7 @@ import { useMemo, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
+import { normalizeOrderStatus, orderStatusLabel } from "@/components/shared/OrderStatusBadge";
 import { OrderStatusBadge } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,7 +44,7 @@ function downloadCsv(rows: DriverOrderRow[]) {
         `"${r.route.replace(/"/g, '""')}"`,
         r.earnings,
         r.ratingReceived ?? "",
-        r.status,
+        orderStatusLabel(normalizeOrderStatus(r.status)),
       ].join(","),
     ),
   ];

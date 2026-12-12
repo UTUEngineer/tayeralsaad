@@ -180,7 +180,7 @@ export const getDriverShipments = asyncHandler(async (req: Request, res: Respons
     .limit(100)
     .lean();
 
-  sendOk(res, await enrichShipmentDocs(items));
+  sendOk(res, await enrichShipmentDocs(items, { stripOtps: 'all' }));
 });
 
 export const updateDriverDocuments = asyncHandler(async (req: Request, res: Response) => {
@@ -207,7 +207,7 @@ export const getActiveShipment = asyncHandler(async (req: Request, res: Response
     status: { $in: ['assigned', 'arrived_pickup', 'picked_up', 'in_transit', 'arrived_dropoff'] },
   }).sort({ updatedAt: -1 });
 
-  sendOk(res, shipment ? await enrichShipmentDoc(shipment) : null);
+  sendOk(res, shipment ? await enrichShipmentDoc(shipment, { stripOtps: 'all' }) : null);
 });
 
 export const toggleOnline = asyncHandler(async (req: Request, res: Response) => {

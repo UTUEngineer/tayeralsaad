@@ -134,6 +134,7 @@ const disputeSchema = new Schema(
 const shipmentSchema = new Schema(
   {
     trackingCode: { type: String, required: true, unique: true, index: true },
+    labelCode: { type: String, unique: true, sparse: true, trim: true },
     senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     driverId: { type: Schema.Types.ObjectId, ref: 'Driver', index: true },
 

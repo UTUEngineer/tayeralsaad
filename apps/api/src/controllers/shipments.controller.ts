@@ -13,7 +13,7 @@ import {
 } from '../services/dispatchService.js';
 import { ensureDriverProfile } from '../services/driverProfileService.js';
 import { haversineKm } from '../services/geo.js';
-import { enrichShipmentDoc, enrichShipmentDocs } from '../services/shipmentPresenter.js';
+import { enrichShipmentDoc, enrichShipmentDocs, sanitizeShipmentForDriver } from '../services/shipmentPresenter.js';
 import { quoteShipment } from '../services/pricingService.js';
 import {
   emitDriverAssigned,
@@ -208,14 +208,24 @@ export const shipmentsIncomingController = asyncHandler(async (req: Request, res
     ShipmentModel.countDocuments(filter),
   ]);
 
-  sendOk(res, { items: await enrichShipmentDocs(items), total });
+  sendOk(res, { items: await enrichShipmentDocs(items, { stripOtps: 'pickup_only' }), total });
 });
 
 export const shipmentsGetController = asyncHandler(async (req: Request, res: Response) => {
   await shipmentForRoles(req.params.id, 'either', req.auth?.userId);
   const doc = await ShipmentModel.findById(req.params.id);
   if (!doc) throw new NotFoundError();
-  sendOk(res, await enrichShipmentDoc(doc));
+
+  const user = await UserModel.findById(req.auth?.userId).select({ role: 1, phone: 1 }).lean();
+  const isAdmin = user?.role === 'admin';
+  const isSender = doc.senderId.toString() === req.auth?.userId;
+  const isReceiver =
+    !!user?.phone &&
+    normalizePhone(String(doc.receiver.phone)) === normalizePhone(String(user.phone));
+
+  // Only sender and admin see both OTPs; receiver sees deliveryOtp only; driver NEVER sees any OTP.
+  const stripOtps = isAdmin || isSender ? undefined : isReceiver ? 'pickup_only' : 'all';
+  sendOk(res, await enrichShipmentDoc(doc, stripOtps ? { stripOtps } : undefined));
 });
 
 export const shipmentsCancelController = asyncHandler(async (req: Request, res: Response) => {
@@ -313,7 +323,7 @@ export const shipmentsFeedController = asyncHandler(async (req: Request, res: Re
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
 
-  sendOk(res, await enrichShipmentDocs(sorted));
+  sendOk(res, await enrichShipmentDocs(sorted, { stripOtps: 'all' }));
 });
 
 export const shipmentsAcceptController = asyncHandler(async (req: Request, res: Response) => {
@@ -370,7 +380,7 @@ export const shipmentsAcceptController = asyncHandler(async (req: Request, res: 
     })
     .catch(() => undefined);
 
-  sendOk(res, shipment);
+  sendOk(res, sanitizeShipmentForDriver(shipment));
 });
 
 export const shipmentsArrivedPickupController = asyncHandler(async (req: Request, res: Response) => {
@@ -380,7 +390,7 @@ export const shipmentsArrivedPickupController = asyncHandler(async (req: Request
   shipment.statusHistory.push(pushedHistory('arrived_pickup'));
   await shipment.save();
   emitShipmentStatus(shipment.id, shipment.status);
-  sendOk(res, shipment);
+  sendOk(res, sanitizeShipmentForDriver(shipment));
 });
 
 export const shipmentsPickupController = asyncHandler(async (req: Request, res: Response) => {
@@ -396,7 +406,7 @@ export const shipmentsPickupController = asyncHandler(async (req: Request, res: 
   shipment.statusHistory.push(pushedHistory('in_transit'));
   await shipment.save();
   emitShipmentStatus(shipment.id, shipment.status);
-  sendOk(res, shipment);
+  sendOk(res, sanitizeShipmentForDriver(shipment));
 });
 
 export const shipmentsArrivedDropController = asyncHandler(async (req: Request, res: Response) => {
@@ -409,7 +419,7 @@ export const shipmentsArrivedDropController = asyncHandler(async (req: Request, 
   shipment.statusHistory.push(pushedHistory('arrived_dropoff'));
   await shipment.save();
   emitShipmentStatus(shipment.id, shipment.status);
-  sendOk(res, shipment);
+  sendOk(res, sanitizeShipmentForDriver(shipment));
 });
 
 export const shipmentsDeliverController = asyncHandler(async (req: Request, res: Response) => {
@@ -449,7 +459,7 @@ export const shipmentsDeliverController = asyncHandler(async (req: Request, res:
     }).exec();
   }
 
-  sendOk(res, shipment);
+  sendOk(res, sanitizeShipmentForDriver(shipment));
 });
 
 export const shipmentsDisputeController = asyncHandler(async (req: Request, res: Response) => {
@@ -470,5 +480,25 @@ export const shipmentsDisputeController = asyncHandler(async (req: Request, res:
   shipment.statusHistory.push(pushedHistory('disputed'));
   await shipment.save();
   emitShipmentStatus(shipment.id, shipment.status);
-  sendOk(res, shipment);
+  sendOk(res, sanitizeShipmentForDriver(shipment));
+});
+
+export const shipmentsLinkLabelController = asyncHandler(async (req: Request, res: Response) => {
+  const shipment = await shipmentForRoles(req.params.id, 'sender', req.auth?.userId);
+  const code = String(req.body?.labelCode ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9-]{4,40}$/.test(code)) throw new ValidationError('رقم ملصق غير صالح', 'Invalid label code.');
+  const taken = () => new ConflictError('LABEL_TAKEN', 'الملصق مربوط بطلب آخر', 'Label already linked.');
+  if (await ShipmentModel.exists({ labelCode: code, _id: { $ne: shipment._id } })) throw taken();
+  shipment.labelCode = code;
+  await shipment.save().catch((e: { code?: number }) => {
+    throw e.code === 11000 ? taken() : e;
+  });
+  sendOk(res, { id: shipment.id, labelCode: code });
+});
+
+export const shipmentsByLabelController = asyncHandler(async (req: Request, res: Response) => {
+  const found = await ShipmentModel.findOne({ labelCode: String(req.params.code).trim().toUpperCase() });
+  if (!found) throw new NotFoundError();
+  await shipmentForRoles(found.id, 'either', req.auth?.userId);
+  sendOk(res, { id: found.id, trackingCode: found.trackingCode });
 });

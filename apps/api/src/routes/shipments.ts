@@ -36,6 +36,9 @@ export function buildShipmentsRoutes(): Router {
     ShipmentsController.shipmentsCreateController,
   );
 
+  router.patch('/shipments/:id/label', authenticate, requireRole('sender'), ShipmentsController.shipmentsLinkLabelController);
+  router.get('/shipments/by-label/:code', authenticate, ShipmentsController.shipmentsByLabelController);
+
   router.get(
     '/shipments/mine',
     authenticate,

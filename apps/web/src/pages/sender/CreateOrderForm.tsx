@@ -6,6 +6,8 @@ import { toast } from "sonner";
 
 import { getCities, type City } from "@/api";
 import { fetchAvailableDriversApi, type AvailableDriver } from "@/features/drivers/api";
+import { LinkLabelCard } from "@/features/orders/components";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useCreateOrderMutation } from "@/features/orders/hooks";
 import { cityCenter } from "@/features/orders/cityCenters";
 import type { LatLng } from "@/features/orders/components/LocationPicker";
@@ -40,6 +42,7 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
   const createMutation = useCreateOrderMutation();
 
   const [searchParams] = useSearchParams();
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const [cities, setCities] = useState<City[]>([]);
   const [availableDrivers, setAvailableDrivers] = useState<AvailableDriver[]>([]);
   const [selectedDriverId, setSelectedDriverId] = useState<string>(() => searchParams.get("driverId") ?? "");
@@ -168,10 +171,9 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
       ...(selectedDriverId ? { driverId: selectedDriverId } : {}),
     };
     try {
-      await createMutation.mutateAsync(payload);
+      const created = await createMutation.mutateAsync(payload);
       toast.success(t("orders.create.success"));
-      onSuccess?.();
-      onClose?.();
+      setCreatedId(created.order.id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : t("orders.create.submitFailed");
       toast.error(msg || t("orders.create.submitFailed"));
@@ -411,6 +413,20 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
           {createMutation.isPending ? t("orders.create.submitting") : t("orders.create.submit")}
         </Button>
       </div>
+      <Dialog
+        open={!!createdId}
+        onOpenChange={(v) => {
+          if (v) return;
+          setCreatedId(null);
+          onSuccess?.();
+          onClose?.();
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>ربط الملصق بالطلب</DialogTitle>
+          {createdId ? <LinkLabelCard orderId={createdId} /> : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

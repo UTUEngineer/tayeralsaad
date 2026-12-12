@@ -65,6 +65,11 @@ const envSchema = z
     META_APP_SECRET: z.string().optional(),
     /** Base URL for absolute links (e.g. uploaded files). Defaults to http://localhost:${PORT}. */
     PUBLIC_API_URL: z.string().url().optional(),
+    /** Cloudinary persistent image/proof storage (recommended for production containers). */
+    CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
+    CLOUDINARY_API_KEY: z.string().min(1).optional(),
+    CLOUDINARY_API_SECRET: z.string().min(1).optional(),
+    CLOUDINARY_FOLDER: z.string().min(1).default('tayeralsaad'),
     /** Single bootstrap admin credential. Admins sign in with email + password (not OTP). */
     ADMIN_EMAIL: z.string().email().default('admin@tayralsaad.iq'),
     ADMIN_PASSWORD: z.string().min(6).default('admin123456'),

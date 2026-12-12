@@ -11,6 +11,7 @@ import {
   Phone,
 } from "lucide-react";
 import type { TFunction } from "i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -30,6 +31,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { apiRequestUnchecked } from "@/lib/api/client";
+import { uploadMultipart } from "@/lib/api/upload";
+import { useAuthStore } from "@/features/auth/store";
+import { driverKeys } from "@/features/drivers/hooks";
 import i18n from "@/i18n/config";
 import { formatAppCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -120,6 +125,9 @@ function ReportIssueForm({ onDismiss }: { onDismiss: () => void }) {
 
 export function ActiveDeliveryTab() {
   const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
+  const [otp, setOtp] = useState("");
+  const [busy, setBusy] = useState(false);
   const { delivery, advanceStep, clearDelivery } = useActiveDelivery();
   const [pickupPhoto, setPickupPhoto] = useState<string | null>(null);
   const [podPhoto, setPodPhoto] = useState<string | null>(null);
@@ -148,22 +156,58 @@ export function ActiveDeliveryTab() {
     window.open(mapsUrl(q), "_blank", "noopener,noreferrer");
   }
 
-  function handlePrimary(step: DeliveryStep) {
+  async function upload(dataUrl: string) {
+    const fd = new FormData();
+    fd.append("file", await (await fetch(dataUrl)).blob(), "proof.jpg");
+    const r = (await uploadMultipart("/uploads", fd, useAuthStore.getState().accessToken ?? "")) as any;
+    return (r?.data ?? r).url as string;
+  }
+
+  // Every step is saved on the server before the screen moves on.
+  async function send(path: string, body?: () => Promise<object>) {
+    if (busy) return false;
+    setBusy(true);
+    try {
+      await apiRequestUnchecked({ method: "POST", url: `/shipments/${d.id}/${path}`, data: body ? await body() : undefined });
+      void qc.invalidateQueries({ queryKey: driverKeys.orders() });
+      void qc.invalidateQueries({ queryKey: driverKeys.history() });
+      void qc.invalidateQueries({ queryKey: driverKeys.profile() });
+      return true;
+    } catch (e: any) {
+      toast.error(e?.response?.data?.error?.message ?? e?.message ?? "تعذر حفظ الحالة، حاول مرة ثانية");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleArrived(step: DeliveryStep) {
+    if (await send(step === "navigate_pickup" ? "arrived-pickup" : "arrived-dropoff")) advanceStep();
+  }
+
+  async function handlePrimary(step: DeliveryStep) {
     if (step === "picked_up") {
-      if (!pickupPhoto) {
-        toast.error(i18n.t("toasts.pickupPhotoRequired"));
-        return;
+      if (!pickupPhoto) return void toast.error(i18n.t("toasts.pickupPhotoRequired"));
+      if (otp.length !== 4) return void toast.error("أدخل رمز الاستلام من المرسل");
+      if (await send("pickup", async () => ({ otp, photoUrl: await upload(pickupPhoto) }))) {
+        setOtp("");
+        advanceStep();
       }
-      advanceStep();
       return;
     }
     if (step === "delivered") {
-      if (!podPhoto || !signature) {
-        toast.error(i18n.t("toasts.signaturePhotoRequired"));
-        return;
+      if (!podPhoto || !signature) return void toast.error(i18n.t("toasts.signaturePhotoRequired"));
+      if (otp.length !== 4) return void toast.error("أدخل رمز التسليم من المستلم");
+      const ok = await send("deliver", async () => ({
+        otp,
+        photoUrl: await upload(podPhoto),
+        signatureUrl: await upload(signature),
+      }));
+      if (ok) {
+        toast.success(i18n.t("toasts.deliveryCompleted"));
+        setOtp("");
+        clearDelivery();
       }
-      toast.success(i18n.t("toasts.deliveryCompleted"));
-      clearDelivery();
       return;
     }
     advanceStep();
@@ -317,7 +361,8 @@ export function ActiveDeliveryTab() {
                           variant="secondary"
                           className="min-h-12"
                           type="button"
-                          onClick={() => advanceStep()}
+                          disabled={busy}
+                          onClick={() => handleArrived(stepKey)}
                           aria-label={t("driver.activeDelivery.arrivedAria")}
                         >
                           {t("driver.activeDelivery.arrived")}
@@ -370,11 +415,15 @@ export function ActiveDeliveryTab() {
                         ) : null}
                       </div>
                     ) : null}
+                    {stepKey === "picked_up" || stepKey === "delivered" ? (
+                      <Input inputMode="numeric" maxLength={4} placeholder="رمز OTP" value={otp} onChange={(e) => setOtp(e.target.value.trim())} />
+                    ) : null}
                     {stepKey !== "navigate_pickup" && stepKey !== "navigate_delivery" ? (
                       <Button
                         size="lg"
                         className="min-h-12 w-full bg-[#2563eb] hover:bg-[#2563eb]/90 sm:w-auto"
                         type="button"
+                        disabled={busy}
                         onClick={() => handlePrimary(stepKey)}
                       >
                         {action}

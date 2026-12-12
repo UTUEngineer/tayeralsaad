@@ -10,7 +10,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderStatusBadge } from "@/components/shared";
-import { OrderQRCode } from "@/features/orders/components";
+import { LinkLabelCard, OrderQRCode } from "@/features/orders/components";
 import { useCancelOrderMutation, useRateOrderMutation, useSenderOrderQuery } from "@/features/orders/hooks";
 import type { OrderDetail } from "@/features/orders/schemas";
 import i18n from "@/i18n/config";
@@ -134,6 +134,8 @@ export function OrderDetailSheet({ orderId, open, onOpenChange, onUpdated }: Pro
                 </div>
                 <p className="text-sm text-muted-foreground">{formatSheetDateTime(order.createdAt, i18n.language)}</p>
               </div>
+
+              <LinkLabelCard orderId={order.id} />
 
               <div>
                 <h3 className="mb-3 text-sm font-semibold">{t("orders.detailSheet.timelineTitle")}</h3>
