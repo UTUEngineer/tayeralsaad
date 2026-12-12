@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 
 import express, { Router } from 'express';
+import mongoose from 'mongoose';
 import multer from 'multer';
 
 import { env } from '../config/env.js';
@@ -18,9 +20,22 @@ function hasCloudinaryConfig(): boolean {
   return Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
 }
 
+function getGridFsBucket() {
+  const db = mongoose.connection.db;
+  if (!db || mongoose.connection.readyState !== 1) return null;
+  return new mongoose.mongo.GridFSBucket(db, { bucketName: 'uploads' });
+}
+
+function resolvePublicBaseUrl(req: express.Request): string {
+  if (env.PUBLIC_API_URL) return env.PUBLIC_API_URL.replace(/\/$/, '');
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const proto = forwardedProto || req.protocol || 'https';
+  const host = req.get('x-forwarded-host') || req.get('host') || 'localhost';
+  return `${proto}://${host}`.replace(/\/$/, '');
+}
+
 /**
- * Signed upload to Cloudinary REST API using native Node crypto + fetch (zero extra dependencies).
- * Returns the permanent HTTPS `secure_url`.
+ * Optional signed upload to Cloudinary REST API if CLOUDINARY_* env vars are configured.
  */
 async function uploadToCloudinary(file: Express.Multer.File): Promise<string> {
   const cloudName = env.CLOUDINARY_CLOUD_NAME!;
@@ -62,6 +77,36 @@ async function uploadToCloudinary(file: Express.Multer.File): Promise<string> {
   return data.secure_url;
 }
 
+/**
+ * Durable upload into MongoDB Atlas GridFS (`uploads.files` / `uploads.chunks`).
+ * Works everywhere with zero extra accounts, zero country restrictions, and survives all deploys.
+ */
+async function uploadToGridFs(file: Express.Multer.File): Promise<string> {
+  const bucket = getGridFsBucket();
+  if (!bucket) {
+    throw new HttpError(503, 'STORAGE_UNAVAILABLE', 'التخزين غير متاح حالياً', 'Database storage unavailable.');
+  }
+
+  const ext = path.extname(file.originalname || '') || '.jpg';
+  const filename = `${crypto.randomBytes(12).toString('hex')}${ext}`;
+
+  return new Promise<string>((resolve, reject) => {
+    const uploadStream = bucket.openUploadStream(filename, {
+      metadata: {
+        contentType: file.mimetype || 'application/octet-stream',
+        originalName: file.originalname || filename,
+      },
+    });
+
+    uploadStream.on('error', reject);
+    uploadStream.on('finish', () => {
+      resolve(uploadStream.id.toString());
+    });
+
+    Readable.from(file.buffer).pipe(uploadStream);
+  });
+}
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 6 * 1024 * 1024 },
@@ -77,13 +122,7 @@ export function buildUploadRoutes(): Router {
       '[uploads] using persistent Cloudinary storage',
     );
   } else {
-    fs.mkdirSync(UPLOAD_ROOT, { recursive: true });
-    if (env.NODE_ENV === 'production') {
-      rootLogger.warn(
-        { uploadRoot: UPLOAD_ROOT },
-        '[uploads] CLOUDINARY_* env vars not set — falling back to ephemeral local disk storage',
-      );
-    }
+    rootLogger.info('[uploads] using persistent MongoDB GridFS storage');
   }
 
   router.post(
@@ -101,14 +140,55 @@ export function buildUploadRoutes(): Router {
         return;
       }
 
+      const bucket = getGridFsBucket();
+      if (bucket) {
+        const fileId = await uploadToGridFs(req.file);
+        const hostBase = resolvePublicBaseUrl(req);
+        const url = `${hostBase}${env.API_PREFIX}/uploads/public/${fileId}`;
+        sendOk(res, { url, storage: 'gridfs' });
+        return;
+      }
+
+      // Fallback to local disk only when running without a MongoDB connection
+      fs.mkdirSync(UPLOAD_ROOT, { recursive: true });
       const ext = path.extname(req.file.originalname) || '.jpg';
       const filename = `${crypto.randomBytes(16).toString('hex')}${ext}`;
       await fs.promises.writeFile(path.join(UPLOAD_ROOT, filename), req.file.buffer);
-      const hostBase = env.PUBLIC_API_URL ?? `${req.protocol}://${req.get('host') ?? 'localhost'}`;
-      const url = `${hostBase.replace(/\/$/, '')}${env.API_PREFIX}/uploads/public/${filename}`;
+      const hostBase = resolvePublicBaseUrl(req);
+      const url = `${hostBase}${env.API_PREFIX}/uploads/public/${filename}`;
       sendOk(res, { url, storage: 'local' });
     }),
   );
+
+  // Serve durable GridFS files by ObjectId
+  router.get('/public/:id', async (req, res, next) => {
+    const rawId = String(req.params.id ?? '').trim();
+    if (!mongoose.isValidObjectId(rawId)) return next();
+
+    const bucket = getGridFsBucket();
+    if (!bucket) return next();
+
+    try {
+      const oid = new mongoose.Types.ObjectId(rawId);
+      const fileDoc = await bucket.find({ _id: oid }).next();
+      if (!fileDoc) return next();
+
+      const contentType =
+        (fileDoc.metadata as { contentType?: string } | undefined)?.contentType ||
+        'application/octet-stream';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+
+      const stream = bucket.openDownloadStream(oid);
+      stream.on('error', () => {
+        if (!res.headersSent) res.sendStatus(404);
+      });
+      stream.pipe(res);
+    } catch {
+      return next();
+    }
+  });
 
   router.use('/public', express.static(UPLOAD_ROOT));
   return router;
