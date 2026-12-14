@@ -68,6 +68,9 @@ function SenderNavLinks({ onNavigate }: { onNavigate?: () => void }) {
         <PlusCircle className="h-4 w-4 shrink-0" />
         {t("nav.senderCreate")}
       </NavLink>
+      <NavLink to="/dashboard/sender/labels" className={linkClass} onClick={onNavigate}>
+        ملصقات فارغة
+      </NavLink>
       <NavLink to="/dashboard/sender/drivers" className={linkClass} onClick={onNavigate}>
         <Truck className="h-4 w-4 shrink-0" />
         {t("nav.senderDrivers", { defaultValue: "اختيار السائقين" })}

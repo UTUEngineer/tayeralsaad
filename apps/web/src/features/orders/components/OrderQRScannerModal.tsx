@@ -29,6 +29,11 @@ export const OrderQRScannerModal: React.FC<OrderQRScannerModalProps> = ({
   const readerElementId = "qr-reader-region";
 
   // Process scanned text (JSON or URL or Code string)
+  const [info, setInfo] = useState<any>(null);
+  useEffect(() => {
+    if (!open) setInfo(null);
+  }, [open]);
+
   const handleScannedResult = async (decodedText: string) => {
     setScannedResult(decodedText);
     toast.success("تم مسح رمز QR بنجاح!");
@@ -63,8 +68,18 @@ export const OrderQRScannerModal: React.FC<OrderQRScannerModalProps> = ({
       try {
         const r: any = await apiRequestUnchecked({ method: "GET", url: `/shipments/by-label/${encodeURIComponent(target)}` });
         target = (r?.data ?? r).trackingCode ?? target;
-      } catch {
-        /* not a linked label: treat as tracking code */
+        const full: any = await apiRequestUnchecked({ method: "GET", url: `/shipments/${(r?.data ?? r).id}` });
+        setInfo(full?.data ?? full);
+        stopCamera();
+        return;
+      } catch (e: any) {
+        // Blank sticker: open a new order with this label attached
+        if (e?.response?.status === 404 && /^TSL-/i.test(target)) {
+          stopCamera();
+          onOpenChange(false);
+          navigate(`/dashboard/sender/create?label=${encodeURIComponent(target)}`);
+          return;
+        }
       }
       navigate(`/track/${target}`);
     }
@@ -234,6 +249,15 @@ export const OrderQRScannerModal: React.FC<OrderQRScannerModalProps> = ({
             )}
           </TabsContent>
         </Tabs>
+        {info ? (
+          <div dir="rtl" className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm">
+            <p>رقم الشحنة: <b dir="ltr">{info.trackingCode}</b></p>
+            <p>المستلم: {info.receiver?.name}</p>
+            <p>الهاتف: <a dir="ltr" className="text-primary underline" href={`tel:${info.receiver?.phone}`}>{info.receiver?.phone}</a></p>
+            <p>العنوان: {[info.dropoff?.city, info.dropoff?.area, info.dropoff?.street].filter(Boolean).join("، ")}</p>
+            <p>الوصف: {info.package?.description ?? "-"}</p>
+          </div>
+        ) : null}
         <input
           dir="ltr"
           className="h-10 w-full rounded-md border bg-background px-3 text-sm"

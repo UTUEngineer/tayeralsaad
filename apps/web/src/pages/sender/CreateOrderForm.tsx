@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { getCities, type City } from "@/api";
 import { fetchAvailableDriversApi, type AvailableDriver } from "@/features/drivers/api";
+import { apiRequestUnchecked } from "@/lib/api/client";
 import { LinkLabelCard } from "@/features/orders/components";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useCreateOrderMutation } from "@/features/orders/hooks";
@@ -173,6 +174,18 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
     try {
       const created = await createMutation.mutateAsync(payload);
       toast.success(t("orders.create.success"));
+      const label = searchParams.get("label");
+      if (label) {
+        try {
+          await apiRequestUnchecked({ method: "PATCH", url: `/shipments/${created.order.id}/label`, data: { labelCode: label } });
+          toast.success("تم ربط الملصق بالطلب");
+          onSuccess?.();
+          onClose?.();
+          return;
+        } catch {
+          toast.error("تعذر ربط الملصق، امسحه مرة ثانية");
+        }
+      }
       setCreatedId(created.order.id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : t("orders.create.submitFailed");
@@ -188,6 +201,9 @@ export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props)
 
   return (
     <div className={cn("space-y-6", variant === "page" && "max-w-3xl")}>
+      {searchParams.get("label") ? (
+        <p className="rounded-md border p-3 text-sm">سيُربط هذا الطلب بالملصق <b dir="ltr">{searchParams.get("label")}</b></p>
+      ) : null}
       {/* Package */}
       <section className="space-y-4">
         <h2 className="flex items-center gap-2 text-base font-semibold">
