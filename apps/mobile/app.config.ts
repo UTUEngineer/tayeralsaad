@@ -5,10 +5,12 @@ const config: ExpoConfig = {
   slug: 'tayralsaad',
   scheme: 'tayralsaad',
   version: '1.0.4',
+  icon: './assets/icon.png',
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   backgroundColor: '#F8F3EA',
   splash: {
+    image: './assets/splash.png',
     backgroundColor: '#F8F3EA',
     resizeMode: 'contain',
   },
@@ -60,6 +62,10 @@ const config: ExpoConfig = {
   android: {
     package: 'iq.utu.tayralsaad',
     versionCode: 7,
+    adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon.png',
+      backgroundColor: '#0F172A',
+    },
     intentFilters: [
       {
         action: 'VIEW',
