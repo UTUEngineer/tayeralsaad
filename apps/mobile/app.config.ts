@@ -35,13 +35,16 @@ const config: ExpoConfig = {
     ],
   ],
   extra: {
+    eas: {
+      projectId: '7ba2aea9-1abd-444a-9c2c-9a1447a96941',
+    },
     apiUrl:
       process.env.EXPO_PUBLIC_API_URL ??
       (process.env.NODE_ENV !== 'production'
         ? 'http://127.0.0.1:4000/api/v1'
         : 'https://tayeralsaad2-qxsugap6.b4a.run/api/v1'),
     sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
-    easProjectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? '',
+    easProjectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? '7ba2aea9-1abd-444a-9c2c-9a1447a96941',
     webPublicUrl:
       process.env.EXPO_PUBLIC_WEB_URL ??
       (process.env.NODE_ENV !== 'production' ? 'http://localhost:5173' : 'https://tayeralsaad.vercel.app'),
