@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
-import { MOCK_DISPUTES, type AdminDisputeRow } from "@/features/admin/mock/data";
+import type { AdminDisputeRow } from "@/features/admin/mock/data";
 import { useDisputesListQuery } from "@/features/disputes/hooks";
 import type { DisputeRow } from "@/features/disputes/schemas";
 
@@ -13,8 +13,7 @@ export function useDisputes() {
   const q = useDisputesListQuery();
 
   const rows = useMemo(() => {
-    const raw: AdminDisputeRow[] =
-      q.data && q.data.length > 0 ? q.data.map(toAdminRow) : [...MOCK_DISPUTES];
+    const raw: AdminDisputeRow[] = (q.data ?? []).map(toAdminRow);
     if (!query.trim()) return raw;
     const qq = query.toLowerCase();
     return raw.filter(

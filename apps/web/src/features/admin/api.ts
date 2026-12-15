@@ -10,7 +10,7 @@ import { orderDtoSchema } from "@/features/orders/schemas";
 import { shipmentToOrderDto, unwrap, type RawShipment } from "@/lib/api/adapters";
 import { apiRequestUnchecked } from "@/lib/api/client";
 
-type RawOverview = {
+export type RawAdminOverview = {
   totalUsers?: number;
   totalDrivers?: number;
   pendingShipments?: number;
@@ -19,15 +19,78 @@ type RawOverview = {
   openDisputes?: number;
 };
 
+/** Real API: GET /admin/overview -> raw counters. */
+export async function fetchAdminOverviewRawApi(): Promise<RawAdminOverview> {
+  const raw = await apiRequestUnchecked<unknown>({ method: "GET", url: "/admin/overview" });
+  return unwrap<RawAdminOverview>(raw) ?? {};
+}
+
+export type RawAdminUser = {
+  _id?: string;
+  id?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  role?: string;
+  status?: string;
+  avatarUrl?: string | null;
+  createdAt?: string;
+};
+
+/** Real API: GET /admin/users -> { ok, data: { items, total } }. */
+export async function fetchAdminUsersApi(): Promise<RawAdminUser[]> {
+  try {
+    const raw = await apiRequestUnchecked<unknown>({
+      method: "GET",
+      url: "/admin/users",
+      params: { page: 1, limit: 100 },
+    });
+    const data = unwrap<{ items?: RawAdminUser[] }>(raw);
+    return data.items ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export type RawAdminDriver = {
+  _id?: string;
+  id?: string;
+  status?: string;
+  isOnline?: boolean;
+  serviceCities?: string[];
+  vehicle?: { type?: string; plate?: string; model?: string; color?: string };
+  earnings?: { available?: number; pendingPayout?: number; totalEarned?: number };
+  userId?:
+    | string
+    | {
+        _id?: string;
+        name?: string;
+        phone?: string;
+        avatarUrl?: string | null;
+        rating?: { average?: number; count?: number };
+      };
+};
+
+/** Real API: GET /admin/drivers -> { ok, data: { items, total } }. */
+export async function fetchAdminDriversApi(): Promise<RawAdminDriver[]> {
+  try {
+    const raw = await apiRequestUnchecked<unknown>({
+      method: "GET",
+      url: "/admin/drivers",
+      params: { page: 1, limit: 100 },
+    });
+    const data = unwrap<{ items?: RawAdminDriver[] }>(raw);
+    return data.items ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Real API: GET /admin/overview -> { ok, data: {...counters} }.
- * The web `adminStatsSchema` wants users/orders/cities + status/role records.
- * The overview endpoint doesn't provide per-status/per-role breakdowns, so those
- * records are left empty (the dashboard falls back to its own placeholders).
  */
 export async function fetchAdminStatsApi(): Promise<AdminStats> {
-  const raw = await apiRequestUnchecked<unknown>({ method: "GET", url: "/admin/overview" });
-  const o = unwrap<RawOverview>(raw);
+  const o = await fetchAdminOverviewRawApi();
   const orders =
     (o.pendingShipments ?? 0) + (o.shipmentsInFlight ?? 0) + (o.completedToday ?? 0);
   return adminStatsSchema.parse({

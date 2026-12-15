@@ -1,0 +1,21 @@
+{
+  "name": "طير السعد · Tayr Al-Saad",
+  "short_name": "طير السعد",
+  "description": "منصة توصيل الطرود في العراق — أنشئ شحنة وتابعها لحظياً",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8f3ea",
+  "theme_color": "#2563eb",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -74,8 +74,38 @@ type RawEarnings = {
   available?: number;
   pendingPayout?: number;
   totalEarned?: number;
-  recent?: Array<{ trackingCode?: string; pricing?: { total?: number } }>;
+  recent?: Array<{ trackingCode?: string; status?: string; pricing?: { total?: number; driverPayout?: number } }>;
 };
+
+/** Real API: GET /driver/earnings (raw balances + recent deliveries). */
+export async function fetchDriverEarningsRawApi(): Promise<{
+  available: number;
+  pendingPayout: number;
+  totalEarned: number;
+  recent: Array<{ trackingCode: string; status: string; amount: number }>;
+}> {
+  const raw = await apiRequestUnchecked<unknown>({ method: "GET", url: "/driver/earnings" });
+  const e = unwrap<RawEarnings>(raw);
+  return {
+    available: e.available ?? 0,
+    pendingPayout: e.pendingPayout ?? 0,
+    totalEarned: e.totalEarned ?? 0,
+    recent: (e.recent ?? []).map((r) => ({
+      trackingCode: r.trackingCode ?? "—",
+      status: r.status ?? "delivered",
+      amount: r.pricing?.driverPayout ?? r.pricing?.total ?? 0,
+    })),
+  };
+}
+
+/** Real API: POST /driver/payout/request */
+export async function postDriverPayoutRequestApi() {
+  const raw = await apiRequestUnchecked<unknown>({
+    method: "POST",
+    url: "/driver/payout/request",
+  });
+  return unwrap<unknown>(raw);
+}
 
 export type AvailableDriver = {
   id: string;

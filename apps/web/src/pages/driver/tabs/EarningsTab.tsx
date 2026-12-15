@@ -10,7 +10,22 @@ import { formatAppCurrency } from "@/lib/format";
 
 export function EarningsTab() {
   const { t, i18n } = useTranslation();
-  const { days, transactions, summary, loading } = useEarnings();
+  const isAr = i18n.language.toLowerCase().startsWith("ar");
+  const { days, transactions, summary, loading, requestingPayout, requestPayout } = useEarnings();
+
+  async function handleRequestPayout() {
+    if (summary.balance <= 0) {
+      toast.error(isAr ? "لا يوجد رصيد متاح للسحب حالياً." : "No available balance to withdraw.");
+      return;
+    }
+    try {
+      await requestPayout();
+      toast.success(isAr ? "تم إرسال طلب سحب الأرباح بنجاح!" : "Payout request submitted successfully!");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      toast.error(msg || (isAr ? "تعذر إرسال طلب السحب." : "Could not submit payout request."));
+    }
+  }
 
   const chartData = days.map((d) => ({
     ...d,
@@ -99,9 +114,14 @@ export function EarningsTab() {
             <Button
               className="w-full min-h-12 bg-[#2563eb] hover:bg-[#2563eb]/90"
               type="button"
-              onClick={() => toast.success(i18n.t("toasts.payoutRequestDemo"))}
+              disabled={requestingPayout || summary.balance <= 0}
+              onClick={() => void handleRequestPayout()}
             >
-              {t("driver.dashboard.earnings.requestPayout")}
+              {requestingPayout
+                ? isAr
+                  ? "جاري إرسال الطلب..."
+                  : "Submitting..."
+                : t("driver.dashboard.earnings.requestPayout")}
             </Button>
           </CardContent>
         </Card>
