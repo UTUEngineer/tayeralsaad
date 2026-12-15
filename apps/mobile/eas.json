@@ -20,6 +20,10 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://tayeralsaad2-qxsugap6.b4a.run/api/v1",
+        "EXPO_PUBLIC_WEB_URL": "https://tayeralsaad.vercel.app"
       }
     },
     "production-smartgate": {
