@@ -18,6 +18,7 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-secure-store',
     'expo-localization',
+    'expo-notifications',
     [
       'expo-location',
       {
@@ -39,12 +40,14 @@ const config: ExpoConfig = {
     },
     apiUrl:
       process.env.EXPO_PUBLIC_API_URL ??
-      (process.env.NODE_ENV !== 'production' ? 'http://127.0.0.1:4000/api/v1' : 'https://api.tayralsaad.iq/api/v1'),
+      (process.env.NODE_ENV !== 'production'
+        ? 'http://127.0.0.1:4000/api/v1'
+        : 'https://tayeralsaad2-qxsugap6.b4a.run/api/v1'),
     sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
     easProjectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? '1fb8cc6b-624b-47bc-9e7c-2710d2452d1f',
     webPublicUrl:
       process.env.EXPO_PUBLIC_WEB_URL ??
-      (process.env.NODE_ENV !== 'production' ? 'http://localhost:5173' : 'https://tayralsaad.iq'),
+      (process.env.NODE_ENV !== 'production' ? 'http://localhost:5173' : 'https://tayeralsaad.vercel.app'),
   },
   ios: {
     supportsTablet: true,
@@ -64,13 +67,8 @@ const config: ExpoConfig = {
         data: [
           {
             scheme: 'https',
-            host: 'smartgateapp.com',
-            pathPrefix: '/open',
-          },
-          {
-            scheme: 'https',
-            host: 'www.smartgateapp.com',
-            pathPrefix: '/open',
+            host: 'tayeralsaad.vercel.app',
+            pathPrefix: '/track',
           },
         ],
         category: ['BROWSABLE', 'DEFAULT'],

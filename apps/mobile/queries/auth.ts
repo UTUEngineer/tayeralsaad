@@ -53,3 +53,58 @@ export function useVerifyOtp(
     ...opts,
   });
 }
+
+export function useLoginWithPassword(
+  opts?: UseMutationOptions<OtpVerifyResult, Error, { phone: string; password: string }>,
+) {
+  return useMutation({
+    mutationFn: async (payload: { phone: string; password: string }) => {
+      const res = await api.post('/auth/login', payload);
+      const data = unwrapResponse<{
+        user: Record<string, unknown>;
+        accessToken: string;
+        refreshToken: string;
+        expiresIn: number;
+      }>(res.data);
+      return {
+        user: normalizeUser(data.user),
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        expiresIn: data.expiresIn,
+      };
+    },
+    ...opts,
+  });
+}
+
+export function useRegisterWithPassword(
+  opts?: UseMutationOptions<
+    OtpVerifyResult,
+    Error,
+    { name: string; phone: string; password: string; role: 'sender' | 'driver' }
+  >,
+) {
+  return useMutation({
+    mutationFn: async (payload: {
+      name: string;
+      phone: string;
+      password: string;
+      role: 'sender' | 'driver';
+    }) => {
+      const res = await api.post('/auth/register', payload);
+      const data = unwrapResponse<{
+        user: Record<string, unknown>;
+        accessToken: string;
+        refreshToken: string;
+        expiresIn: number;
+      }>(res.data);
+      return {
+        user: normalizeUser(data.user),
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        expiresIn: data.expiresIn,
+      };
+    },
+    ...opts,
+  });
+}

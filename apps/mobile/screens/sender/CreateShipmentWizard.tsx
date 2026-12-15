@@ -92,21 +92,27 @@ export function CreateShipmentWizard() {
     setStep((s) => s - 1);
   }, [closeFlow, step]);
 
+  const hasValidPrice =
+    draft.customPrice.trim() !== '' && Number.isFinite(Number(draft.customPrice)) && Number(draft.customPrice) >= 0;
+
   const goNext = useCallback(() => {
     if (step === 0 && !validateRoute()) return;
-    if (step === 2 && !draft.lastQuote) {
-      Alert.alert(t('common.errorTitle'), t('shipmentNew.quoteStale'));
+    if (step === 2 && !hasValidPrice) {
+      Alert.alert(
+        t('common.errorTitle'),
+        locale === 'en' ? 'Please enter the order price (IQD).' : 'يرجى إدخال السعر المحدد للطلب (د.ع).',
+      );
       return;
     }
     if (step < 3) {
       setStep((s) => s + 1);
       return;
     }
-  }, [draft.lastQuote, step, t, validateRoute]);
+  }, [hasValidPrice, locale, step, t, validateRoute]);
 
   const submit = useCallback(async () => {
     const body = draftToCreateShipmentBody(draft);
-    if (!body || !draft.paymentMethod || !draft.lastQuote) return;
+    if (!body || !draft.paymentMethod || !hasValidPrice) return;
 
     await create.mutateAsync(body, {
       onSuccess: (created) => {
@@ -124,14 +130,14 @@ export function CreateShipmentWizard() {
         Alert.alert(t('common.errorTitle'), msg);
       },
     });
-  }, [create, draft, locale, resetDraft, t]);
+  }, [create, draft, hasValidPrice, locale, resetDraft, t]);
 
   const primaryLabel = step === 3 ? t('shipmentNew.confirmFindCourier') : t('common.next');
   const primaryDisabled = useMemo(() => {
-    if (step === 2) return !draft.lastQuote;
-    if (step === 3) return !draft.lastQuote || !draft.paymentMethod || create.isPending;
+    if (step === 2) return !hasValidPrice;
+    if (step === 3) return !hasValidPrice || !draft.paymentMethod || create.isPending;
     return false;
-  }, [create.isPending, draft.lastQuote, draft.paymentMethod, step]);
+  }, [create.isPending, draft.paymentMethod, hasValidPrice, step]);
 
   const onPrimary = step === 3 ? () => void submit() : goNext;
 

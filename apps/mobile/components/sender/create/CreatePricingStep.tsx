@@ -1,20 +1,28 @@
-import { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import type { ServiceTier } from '@tayralsaad/types';
-import { useTranslation } from 'react-i18next';
-
 import { formatIQD } from '@tayralsaad/utils';
 import i18next from 'i18next';
+import { useTranslation } from 'react-i18next';
 
 import { AppText } from '@/components/ui/AppText';
 import { Card } from '@/components/ui/Card';
 import { ThemeInput } from '@/components/ui/ThemeInput';
+import { api, unwrapResponse } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
 import { useDraftShipmentStore } from '@/stores/draftShipmentStore';
 
 const TIERS: ServiceTier[] = ['standard', 'express', 'scheduled'];
+
+type AvailableDriverItem = {
+  id: string;
+  name: string;
+  phone: string;
+  isOnline: boolean;
+  vehicle?: { type?: string; plate?: string; model?: string };
+};
 
 function iqLocale(): 'ar' | 'en' {
   return i18next.language.startsWith('en') ? 'en' : 'ar';
@@ -24,12 +32,35 @@ export function CreatePricingStep() {
   const theme = useTheme();
   const { t } = useTranslation();
   const locale = iqLocale();
+  const isAr = locale === 'ar';
 
   const service = useDraftShipmentStore((s) => s.service);
   const scheduledIso = useDraftShipmentStore((s) => s.scheduledForIso);
   const setService = useDraftShipmentStore((s) => s.setService);
-  const lastQuote = useDraftShipmentStore((s) => s.lastQuote);
-  const quoteErr = useDraftShipmentStore((s) => s.quoteErrorCode);
+  const customPrice = useDraftShipmentStore((s) => s.customPrice);
+  const setCustomPrice = useDraftShipmentStore((s) => s.setCustomPrice);
+  const driverId = useDraftShipmentStore((s) => s.driverId);
+  const setDriverId = useDraftShipmentStore((s) => s.setDriverId);
+  const pickupCity = useDraftShipmentStore((s) => s.pickup.city);
+
+  const [drivers, setDrivers] = useState<AvailableDriverItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .get('/drivers/available', { params: pickupCity ? { city: pickupCity } : undefined })
+      .then((res) => {
+        if (!active) return;
+        const data = unwrapResponse<{ items?: AvailableDriverItem[] }>(res.data);
+        setDrivers(data.items ?? []);
+      })
+      .catch(() => {
+        if (active) setDrivers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pickupCity]);
 
   const scheduledDate = useMemo(
     () => (scheduledIso ? new Date(scheduledIso) : new Date(Date.now() + 45 * 60_000)),
@@ -37,9 +68,6 @@ export function CreatePricingStep() {
   );
   const [scheduledLocal, setScheduledLocal] = useState(scheduledDate);
   const [pickerShown, setPickerShown] = useState(Platform.OS === 'ios');
-  const [promoCode, setPromoCode] = useState('');
-  const [promoApplied, setPromoApplied] = useState(false);
-  const [promoDiscount, setPromoDiscount] = useState(0);
 
   const tierLabels: Record<ServiceTier, string> = {
     standard: t('shipment.tierStandard'),
@@ -56,8 +84,79 @@ export function CreatePricingStep() {
     if (Platform.OS === 'android') setPickerShown(true);
   }
 
+  const parsedPrice = customPrice.trim() !== '' && Number.isFinite(Number(customPrice)) ? Math.max(0, Number(customPrice)) : null;
+
   return (
     <ScrollView contentContainerStyle={{ padding: theme.spacing.xl, gap: theme.spacing.lg, paddingBottom: 120 }}>
+      {/* Manual Order / Goods Price */}
+      <Card style={{ gap: theme.spacing.md }}>
+        <AppText variant="bodyBold">
+          {isAr ? 'السعر المحدد للطلب / السلع (د.ع)' : 'Specified Order / Goods Price (IQD)'}
+        </AppText>
+        <ThemeInput
+          keyboardType="numeric"
+          placeholder={isAr ? 'أدخل السعر بالدينار العراقي (مثال: 25000)' : 'Enter price in IQD (e.g. 25000)'}
+          value={customPrice}
+          onChangeText={(val) => setCustomPrice(val.replace(/[^0-9.]/g, ''))}
+        />
+        {parsedPrice !== null ? (
+          <AppText variant="title" color="primary" align="center">
+            {formatIQD(parsedPrice, locale)}
+          </AppText>
+        ) : (
+          <AppText variant="caption" color="inkMuted">
+            {isAr ? 'يُعتمد السعر الذي تحدده يدوياً بدون تسعير تلقائي حسب المسافة.' : 'Your exact specified price is used with no distance calculation.'}
+          </AppText>
+        )}
+      </Card>
+
+      {/* Optional Driver Selection */}
+      <Card style={{ gap: theme.spacing.sm }}>
+        <AppText variant="bodyBold">
+          {isAr ? 'اختيار السائق (اختياري)' : 'Select Driver (Optional)'}
+        </AppText>
+        <Pressable accessibilityRole="button" onPress={() => setDriverId(null)}>
+          <View
+            style={{
+              borderWidth: 1.5,
+              borderColor: driverId === null ? theme.colors.primary : theme.colors.line,
+              borderRadius: theme.radius.button,
+              padding: theme.spacing.md,
+            }}
+          >
+            <AppText variant="bodyBold" color={driverId === null ? 'primary' : 'ink'}>
+              {isAr ? 'أي سائق متاح (تلقائي لأقرب سائق)' : 'Any available driver (auto-open)'}
+            </AppText>
+          </View>
+        </Pressable>
+        {drivers.map((d) => {
+          const selected = driverId === d.id;
+          return (
+            <Pressable key={d.id} accessibilityRole="button" onPress={() => setDriverId(d.id)}>
+              <View
+                style={{
+                  borderWidth: 1.5,
+                  borderColor: selected ? theme.colors.primary : theme.colors.line,
+                  borderRadius: theme.radius.button,
+                  padding: theme.spacing.md,
+                  gap: 2,
+                }}
+              >
+                <AppText variant="bodyBold" color={selected ? 'primary' : 'ink'}>
+                  {d.name} {d.isOnline ? (isAr ? '• متصل' : '• Online') : ''}
+                </AppText>
+                {d.phone ? (
+                  <AppText variant="caption" color="inkMuted">
+                    {d.phone}
+                  </AppText>
+                ) : null}
+              </View>
+            </Pressable>
+          );
+        })}
+      </Card>
+
+      {/* Service Tier */}
       <View style={{ gap: theme.spacing.sm }}>
         {TIERS.map((tier) => {
           const selected = service === tier;
@@ -103,100 +202,6 @@ export function CreatePricingStep() {
           ) : null}
         </View>
       ) : null}
-
-      {quoteErr ? (
-        <AppText variant="body" color="danger">
-          {t(`errors.${quoteErr}`, { defaultValue: t('errors.UNKNOWN') })}
-        </AppText>
-      ) : null}
-
-      {!lastQuote && !quoteErr ? (
-        <AppText variant="body" color="inkMuted">
-          {t('shipmentNew.quoteStale')}
-        </AppText>
-      ) : null}
-
-      {lastQuote ? (
-        <Card style={{ gap: theme.spacing.md }}>
-          <AppText variant="bodyBold">{t('shipmentNew.promoTitle', { defaultValue: 'كوبون الخصم' })}</AppText>
-          <View style={{ flexDirection: 'row', gap: theme.spacing.sm, alignItems: 'center' }}>
-            <ThemeInput
-              placeholder={t('shipmentNew.promoPlaceholder', { defaultValue: 'أدخل كود الخصم (مثال: WELCOME10)' })}
-              value={promoCode}
-              onChangeText={(val) => {
-                setPromoCode(val);
-                if (promoApplied) {
-                  setPromoApplied(false);
-                  setPromoDiscount(0);
-                }
-              }}
-              style={{ flex: 1 }}
-            />
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                const code = promoCode.trim().toUpperCase();
-                if (code === 'WELCOME10' || code === 'TAYR10' || code === 'TAYR20') {
-                  const pct = code.endsWith('20') ? 0.2 : 0.1;
-                  const discount = Math.round(lastQuote.pricing.total * pct);
-                  setPromoDiscount(discount);
-                  setPromoApplied(true);
-                } else if (code) {
-                  Alert.alert(t('common.errorTitle'), t('shipmentNew.promoInvalid', { defaultValue: 'كود الخصم غير صالح' }));
-                }
-              }}
-              style={{
-                backgroundColor: theme.colors.primary,
-                paddingHorizontal: theme.spacing.lg,
-                paddingVertical: 14,
-                borderRadius: theme.radius.button,
-              }}
-            >
-              <AppText variant="bodyBold" color="white">
-                {t('common.confirm')}
-              </AppText>
-            </Pressable>
-          </View>
-
-          {promoApplied ? (
-            <AppText variant="caption" color="accent">
-              ✓ {t('shipmentNew.promoApplied', { defaultValue: 'تم تطبيق الخصم بنجاح!' })}
-            </AppText>
-          ) : null}
-
-          <View style={{ height: 1, backgroundColor: theme.colors.line, marginVertical: theme.spacing.xs }} />
-
-          <AppText variant="title" color="primary" align="center">
-            {formatIQD(Math.max(0, lastQuote.pricing.total - promoDiscount), locale)}
-          </AppText>
-          <View style={{ alignSelf: 'stretch', gap: theme.spacing.xs }}>
-            <PriceRow label={t('shipmentNew.pricingBase')} value={formatIQD(lastQuote.pricing.base, locale)} />
-            <PriceRow label={t('shipmentNew.pricingDistance')} value={formatIQD(lastQuote.pricing.distance, locale)} />
-            {lastQuote.pricing.surcharge > 0 ? (
-              <PriceRow label={t('shipmentNew.pricingSurcharge')} value={formatIQD(lastQuote.pricing.surcharge, locale)} />
-            ) : null}
-            {promoDiscount > 0 ? (
-              <PriceRow label={t('shipmentNew.promoDiscount', { defaultValue: 'خصم الكوبون' })} value={`-${formatIQD(promoDiscount, locale)}`} />
-            ) : null}
-          </View>
-          {typeof lastQuote.etaMinutes === 'number' ? (
-            <AppText variant="caption" color="inkMuted" align="center">
-              {t('shipmentNew.etaMinutes', { minutes: lastQuote.etaMinutes })}
-            </AppText>
-          ) : null}
-        </Card>
-      ) : null}
     </ScrollView>
-  );
-}
-
-function PriceRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-      <AppText variant="caption" color="inkMuted">
-        {label}
-      </AppText>
-      <AppText variant="body">{value}</AppText>
-    </View>
   );
 }

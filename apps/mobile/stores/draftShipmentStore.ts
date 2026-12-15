@@ -53,6 +53,10 @@ type DraftShipmentStateSlice = {
   /** ISO string for JSON persistence when service is scheduled. */
   scheduledForIso: string | null;
   paymentMethod: PaymentMethod;
+  /** Manual order/goods price in IQD specified by merchant. */
+  customPrice: string;
+  /** Optional specific driver selected by merchant (`null` = open order for nearest online driver). */
+  driverId: string | null;
   lastQuote: QuoteResponse | null;
   quoteErrorCode: string | null;
 
@@ -62,6 +66,8 @@ type DraftShipmentStateSlice = {
   setPackage: (pkg: DraftShipmentPackage) => void;
   setService: (tier: ServiceTier, scheduledIso: string | null) => void;
   setPaymentMethod: (method: PaymentMethod) => void;
+  setCustomPrice: (price: string) => void;
+  setDriverId: (driverId: string | null) => void;
   setLastQuote: (q: QuoteResponse | null, errorCode?: string | null) => void;
   applySavedAddressPickup: (addr: Address) => void;
   applySavedAddressDropoff: (addr: Address) => void;
@@ -70,7 +76,17 @@ type DraftShipmentStateSlice = {
 
 const initialDraft = (): Pick<
   DraftShipmentStateSlice,
-  'pickup' | 'dropoff' | 'receiver' | 'package' | 'service' | 'scheduledForIso' | 'paymentMethod' | 'lastQuote' | 'quoteErrorCode'
+  | 'pickup'
+  | 'dropoff'
+  | 'receiver'
+  | 'package'
+  | 'service'
+  | 'scheduledForIso'
+  | 'paymentMethod'
+  | 'customPrice'
+  | 'driverId'
+  | 'lastQuote'
+  | 'quoteErrorCode'
 > => {
   const packageDefaults: DraftShipmentPackage = {
     type: 'small',
@@ -84,6 +100,8 @@ const initialDraft = (): Pick<
     service: 'standard',
     scheduledForIso: null,
     paymentMethod: 'cash_on_delivery',
+    customPrice: '',
+    driverId: null,
     lastQuote: null,
     quoteErrorCode: null,
   };
@@ -131,6 +149,10 @@ export const useDraftShipmentStore = create<DraftShipmentStateSlice>()(
 
       setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
 
+      setCustomPrice: (customPrice) => set({ customPrice }),
+
+      setDriverId: (driverId) => set({ driverId }),
+
       setLastQuote: (lastQuote, errorCode = null) => set({ lastQuote, quoteErrorCode: errorCode }),
 
       applySavedAddressPickup: (addr) =>
@@ -164,6 +186,8 @@ export const useDraftShipmentStore = create<DraftShipmentStateSlice>()(
         service: s.service,
         scheduledForIso: s.scheduledForIso,
         paymentMethod: s.paymentMethod,
+        customPrice: s.customPrice,
+        driverId: s.driverId,
       }),
     },
   ),

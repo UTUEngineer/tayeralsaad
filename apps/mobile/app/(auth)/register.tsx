@@ -18,42 +18,51 @@ import {
   localizeDigits,
   stripLocalPhoneDigits,
 } from '@/lib/auth/phoneFormat';
+import { resolveAuthenticatedRedirect } from '@/lib/resolveDashboard';
 import { displayVariantForLocale, useTheme } from '@/lib/theme';
-import { useRequestOtp } from '@/queries/auth';
+import { useRegisterWithPassword } from '@/queries/auth';
+import { useAuthStore } from '@/stores/authStore';
 
 type SignupRole = 'sender' | 'driver';
 
 export default function RegisterScreen() {
   const theme = useTheme();
   const { t, i18n } = useTranslation();
+  const isAr = !i18n.language.startsWith('en');
+  const setSession = useAuthStore((s) => s.setSession);
+
   const [name, setName] = useState('');
   const [local, setLocal] = useState('');
+  const [password, setPassword] = useState('');
   const [role, setRole] = useState<SignupRole>('sender');
   const [errorText, setErrorText] = useState<string>();
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
 
-  const requestOtp = useRequestOtp({
+  const registerMutation = useRegisterWithPassword({
     onError: (err) => {
       setErrorText(err.message);
       Alert.alert(t('common.errorTitle'), err.message);
     },
-    onSuccess: (data, variables) => {
-      router.push({
-        pathname: '/(auth)/otp',
-        params: {
-          phone: variables.phone,
-          name: name.trim(),
-          role,
-          mode: 'register',
-          expiresIn: String(data.expiresIn),
-          ...(data.devCode ? { devCode: data.devCode } : {}),
-        },
+    onSuccess: async (data) => {
+      const userRole = String(data.user.role ?? role).toLowerCase();
+      const initialShell = userRole === 'driver' ? 'driver' : 'sender';
+      await setSession({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        user: data.user,
+        initialShell,
       });
+      const target = resolveAuthenticatedRedirect({
+        token: data.accessToken,
+        user: data.user,
+        appHome: initialShell,
+      });
+      router.replace(target);
     },
   });
 
   const digits = stripLocalPhoneDigits(local);
-  const canSubmit = name.trim().length >= 2 && isValidIraqiLocalPhone(digits);
+  const canSubmit = name.trim().length >= 2 && isValidIraqiLocalPhone(digits) && password.length >= 8;
 
   const inlineError = useMemo(() => {
     if (errorText) return errorText;
@@ -68,19 +77,19 @@ export default function RegisterScreen() {
       setErrorText(t('errors.VALIDATION_FAILED'));
       return;
     }
-    if (!canSubmit) {
-      if (!digits.startsWith('7')) {
-        setErrorText(t('auth.phoneMustStartWith7'));
-      } else {
-        setErrorText(t('errors.VALIDATION_FAILED'));
-      }
+    if (!isValidIraqiLocalPhone(digits)) {
+      setErrorText(digits.startsWith('7') ? t('errors.VALIDATION_FAILED') : t('auth.phoneMustStartWith7'));
+      return;
+    }
+    if (password.length < 8) {
+      setErrorText(isAr ? 'كلمة المرور يجب أن تكون 8 أحرف على الأقل' : 'Password must be at least 8 characters.');
       return;
     }
 
     try {
       const phone = normalizePhone(`0${digits}`);
       setErrorText(undefined);
-      requestOtp.mutate({ phone });
+      registerMutation.mutate({ name: name.trim(), phone, password, role });
     } catch {
       setErrorText(t('errors.VALIDATION_FAILED'));
     }
@@ -143,6 +152,18 @@ export default function RegisterScreen() {
             </View>
           </View>
 
+          <ThemeInput
+            label={isAr ? 'كلمة المرور (8 أحرف على الأقل)' : 'Password (min 8 chars)'}
+            value={password}
+            onChangeText={(text) => {
+              setPassword(text);
+              setErrorText(undefined);
+            }}
+            secureTextEntry
+            autoCapitalize="none"
+            placeholder={isAr ? '••••••••' : 'Create password'}
+          />
+
           <View style={{ gap: theme.spacing.sm }}>
             <AppText variant="bodyBold">{t('auth.selectSignupRole')}</AppText>
             <View style={{ gap: theme.spacing.sm }}>
@@ -161,7 +182,7 @@ export default function RegisterScreen() {
             </View>
           </View>
 
-          <ThemeButton loading={requestOtp.isPending} disabled={!canSubmit} onPress={submit}>
+          <ThemeButton loading={registerMutation.isPending} disabled={!canSubmit} onPress={submit}>
             {t('auth.createAccount')}
           </ThemeButton>
 

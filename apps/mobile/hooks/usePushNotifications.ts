@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
@@ -40,7 +41,13 @@ export const usePushNotifications = () => {
     if (finalStatus !== 'granted') return null;
 
     try {
-      const pushToken = (await Notifications.getExpoPushTokenAsync()).data;
+      const projectId =
+        Constants.expoConfig?.extra?.eas?.projectId ??
+        Constants.expoConfig?.extra?.easProjectId ??
+        Constants.easConfig?.projectId;
+      const pushToken = (
+        await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)
+      ).data;
 
       if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync('default', {

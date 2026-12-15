@@ -14,6 +14,7 @@ export function draftToQuoteBody(input: {
   package: DraftShipmentPackage;
   service: ServiceSlice;
   scheduledForIso: string | null;
+  customPrice?: string;
 }): Record<string, unknown> | null {
   if (
     !(input.pickup.area?.trim() && input.pickup.city?.trim() && Number.isFinite(input.pickup.location.lat)) ||
@@ -22,6 +23,11 @@ export function draftToQuoteBody(input: {
     return null;
   }
   if (input.service === 'scheduled' && !input.scheduledForIso) return null;
+
+  const parsedPrice =
+    input.customPrice != null && input.customPrice.trim() !== '' && Number.isFinite(Number(input.customPrice))
+      ? Math.max(0, Number(input.customPrice))
+      : undefined;
 
   const body: Record<string, unknown> = {
     pickup: {
@@ -34,8 +40,12 @@ export function draftToQuoteBody(input: {
       city: scrubCity(input.dropoff.city),
       area: input.dropoff.area.trim(),
     },
-    package: { ...input.package },
+    package: {
+      ...input.package,
+      ...(parsedPrice !== undefined ? { declaredValue: parsedPrice } : {}),
+    },
     service: input.service,
+    ...(parsedPrice !== undefined ? { customPrice: parsedPrice } : {}),
   };
   if (input.service === 'scheduled' && input.scheduledForIso) {
     body.scheduledFor = input.scheduledForIso;
@@ -51,6 +61,8 @@ export function draftToCreateShipmentBody(input: {
   scheduledForIso: string | null;
   receiver: DraftReceiver;
   paymentMethod: PaymentMethod;
+  customPrice?: string;
+  driverId?: string | null;
 }): Record<string, unknown> | null {
   const quote = draftToQuoteBody(input);
   if (!quote) return null;
@@ -60,5 +72,6 @@ export function draftToCreateShipmentBody(input: {
     ...quote,
     receiver: { name: input.receiver.name.trim(), phone: input.receiver.phone.trim() },
     paymentMethod: input.paymentMethod,
+    ...(input.driverId ? { driverId: input.driverId } : {}),
   };
 }

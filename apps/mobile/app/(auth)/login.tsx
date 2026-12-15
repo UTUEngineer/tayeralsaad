@@ -18,36 +18,47 @@ import {
   localizeDigits,
   stripLocalPhoneDigits,
 } from '@/lib/auth/phoneFormat';
+import { resolveAuthenticatedRedirect } from '@/lib/resolveDashboard';
 import { displayVariantForLocale, useTheme } from '@/lib/theme';
-import { useRequestOtp } from '@/queries/auth';
+import { useLoginWithPassword } from '@/queries/auth';
+import { useAuthStore } from '@/stores/authStore';
 
 export default function LoginScreen() {
   const theme = useTheme();
   const { t, i18n } = useTranslation();
+  const isAr = !i18n.language.startsWith('en');
+  const setSession = useAuthStore((s) => s.setSession);
+
   const [local, setLocal] = useState('');
+  const [password, setPassword] = useState('');
   const [errorText, setErrorText] = useState<string>();
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
 
-  const requestOtp = useRequestOtp({
+  const loginMutation = useLoginWithPassword({
     onError: (err) => {
       setErrorText(err.message);
       Alert.alert(t('common.errorTitle'), err.message);
     },
-    onSuccess: (data, variables) => {
-      router.push({
-        pathname: '/(auth)/otp',
-        params: {
-          phone: variables.phone,
-          mode: 'login',
-          expiresIn: String(data.expiresIn),
-          ...(data.devCode ? { devCode: data.devCode } : {}),
-        },
+    onSuccess: async (data) => {
+      const role = String(data.user.role ?? 'sender').toLowerCase();
+      const initialShell = role === 'driver' ? 'driver' : role === 'admin' ? 'admin' : 'sender';
+      await setSession({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        user: data.user,
+        initialShell,
       });
+      const target = resolveAuthenticatedRedirect({
+        token: data.accessToken,
+        user: data.user,
+        appHome: initialShell,
+      });
+      router.replace(target);
     },
   });
 
   const digits = stripLocalPhoneDigits(local);
-  const canSubmit = isValidIraqiLocalPhone(digits);
+  const canSubmit = isValidIraqiLocalPhone(digits) && password.length >= 6;
 
   const inlineError = useMemo(() => {
     if (errorText) return errorText;
@@ -58,19 +69,19 @@ export default function LoginScreen() {
 
   const submit = () => {
     setAttemptedSubmit(true);
-    if (!canSubmit) {
-      if (!digits.startsWith('7')) {
-        setErrorText(t('auth.phoneMustStartWith7'));
-      } else {
-        setErrorText(t('errors.VALIDATION_FAILED'));
-      }
+    if (!isValidIraqiLocalPhone(digits)) {
+      setErrorText(digits.startsWith('7') ? t('errors.VALIDATION_FAILED') : t('auth.phoneMustStartWith7'));
+      return;
+    }
+    if (password.length < 6) {
+      setErrorText(isAr ? 'يرجى إدخال كلمة المرور (6 أحرف على الأقل)' : 'Please enter your password (min 6 chars).');
       return;
     }
 
     try {
       const phone = normalizePhone(`0${digits}`);
       setErrorText(undefined);
-      requestOtp.mutate({ phone });
+      loginMutation.mutate({ phone, password });
     } catch {
       setErrorText(t('errors.VALIDATION_FAILED'));
     }
@@ -99,11 +110,11 @@ export default function LoginScreen() {
               {t('auth.phoneScreenTitle')}
             </AppText>
             <AppText variant="body" color="inkMuted" align="center">
-              {t('auth.phoneScreenSubtitle')}
+              {isAr ? 'أدخل رقم هاتفك وكلمة المرور لتسجيل الدخول' : 'Sign in with your phone number and password'}
             </AppText>
           </View>
 
-          <View style={{ gap: theme.spacing.sm }}>
+          <View style={{ gap: theme.spacing.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm }}>
               <CountryCodeChip />
               <View style={{ flex: 1 }}>
@@ -121,13 +132,23 @@ export default function LoginScreen() {
                 />
               </View>
             </View>
+
+            <ThemeInput
+              label={isAr ? 'كلمة المرور' : 'Password'}
+              value={password}
+              onChangeText={(text) => {
+                setPassword(text);
+                setErrorText(undefined);
+              }}
+              secureTextEntry
+              autoCapitalize="none"
+              placeholder={isAr ? '••••••••' : 'Enter password'}
+            />
           </View>
 
-          <ThemeButton loading={requestOtp.isPending} disabled={!canSubmit} onPress={submit}>
-            {t('auth.sendCode')}
+          <ThemeButton loading={loginMutation.isPending} disabled={!canSubmit} onPress={submit}>
+            {isAr ? 'تسجيل الدخول' : 'Sign in'}
           </ThemeButton>
-
-          {/* v2: Google / Apple sign-in — Apple required on iOS if Google is added (App Store 4.8) */}
 
           <AuthFooterLink
             label={`${t('auth.noAccount')} ${t('auth.createAccountLink')}`}

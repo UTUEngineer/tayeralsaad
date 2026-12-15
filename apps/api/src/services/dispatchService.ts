@@ -5,6 +5,7 @@ import { ShipmentModel } from '../models/Shipment.js';
 import { getIo } from '../sockets/io.js';
 
 import { syncMissingDriverProfiles } from './driverProfileService.js';
+import { notifyUserPush } from './expoPushNotifications.js';
 import { haversineKm } from './geo.js';
 
 type LatLng = { lat: number; lng: number };
@@ -74,7 +75,28 @@ export async function notifyAssignedDriver(shipmentId: string): Promise<void> {
 
   if (shipment.driverId) {
     getIo()?.to(`driver:${shipment.driverId.toString()}`).emit('driver:new_request', payload);
+    const assignedDriver = await DriverModel.findById(shipment.driverId).select({ userId: 1 }).lean();
+    if (assignedDriver?.userId) {
+      void notifyUserPush(assignedDriver.userId.toString(), {
+        title: 'طلب توصيل جديد موجّه لك',
+        body: `شحنة ${shipment.trackingCode}: من ${shipment.pickup.area} إلى ${shipment.dropoff.area}`,
+        data: { shipmentId: shipment._id!.toString(), trackingCode: shipment.trackingCode, type: 'driver_new_request' },
+      });
+    }
   } else {
     getIo()?.to('drivers:online').emit('driver:new_request', payload);
+    const onlineDrivers = await DriverModel.find({ status: 'active', isOnline: true })
+      .select({ userId: 1 })
+      .limit(30)
+      .lean();
+    for (const d of onlineDrivers) {
+      if (d.userId) {
+        void notifyUserPush(d.userId.toString(), {
+          title: 'طلب توصيل جديد متاح',
+          body: `شحنة ${shipment.trackingCode}: من ${shipment.pickup.area} إلى ${shipment.dropoff.area}`,
+          data: { shipmentId: shipment._id!.toString(), trackingCode: shipment.trackingCode, type: 'driver_new_request' },
+        });
+      }
+    }
   }
 }
