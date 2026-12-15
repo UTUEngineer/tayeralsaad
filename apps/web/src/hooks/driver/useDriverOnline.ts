@@ -31,10 +31,16 @@ export function useDriverOnline() {
     if (!token || !isDriver || !online) return;
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) return;
 
+    let stopped = false;
     const pushPosition = () => {
+      if (stopped) return;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          void postDriverLocationApi(pos.coords.latitude, pos.coords.longitude).catch(() => undefined);
+          void postDriverLocationApi(pos.coords.latitude, pos.coords.longitude).catch((err: { response?: { status?: number } }) => {
+            if (err?.response?.status === 401 || err?.response?.status === 403) {
+              stopped = true;
+            }
+          });
         },
         () => undefined,
         { enableHighAccuracy: false, timeout: 8000, maximumAge: 60_000 },
@@ -43,7 +49,10 @@ export function useDriverOnline() {
 
     pushPosition();
     const timer = window.setInterval(pushPosition, 45_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
   }, [token, isDriver, online]);
 
   const setOnline = useCallback((next: boolean) => {

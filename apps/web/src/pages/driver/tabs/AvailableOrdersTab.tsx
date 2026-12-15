@@ -23,22 +23,18 @@ export function AvailableOrdersTab({ online }: { online: boolean }) {
   const { offers, loading, lastUpdated, error, refetch } = useAvailableOrders(online);
   const acceptMutation = useAcceptOrderMutation();
   const declineMutation = useDeclineOrderMutation();
-  const { delivery, startFromOffer } = useActiveDelivery();
+  const { startFromOffer } = useActiveDelivery();
   const [mapView, setMapView] = useState(false);
 
   const timeLocale = i18n.language.toLowerCase().startsWith("ar") ? "ar-IQ" : "en-IQ";
 
   async function accept(o: AvailableOffer) {
-    if (delivery) {
-      toast.error(i18n.t("toasts.finishDeliveryFirst"));
-      return;
-    }
     try {
       await acceptMutation.mutateAsync(o.id);
       toast.success(i18n.t("toasts.offerAccepted"));
       startFromOffer(o);
     } catch {
-      /* toast in mutation; offline until backend adds POST .../accept */
+      /* toast handled in mutation */
     }
   }
 

@@ -37,7 +37,7 @@ export function EarningsTab() {
             {loading ? (
               <div className="flex h-full items-center justify-center text-muted-foreground">{t("driver.dashboard.earnings.loadingChart")}</div>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height={248} minWidth={0}>
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                   <XAxis dataKey="dayLabel" tick={{ fontSize: 12 }} />

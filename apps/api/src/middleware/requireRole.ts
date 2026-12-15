@@ -9,7 +9,7 @@ export function requireRole(...roles: Role[]) {
       next(new ForbiddenError());
       return;
     }
-    if (!roles.includes(req.auth.role)) {
+    if (req.auth.role !== 'admin' && !roles.includes(req.auth.role)) {
       next(new ForbiddenError('FORBIDDEN', 'غير مسموح لهذا الدور', 'Insufficient role.'));
       return;
     }

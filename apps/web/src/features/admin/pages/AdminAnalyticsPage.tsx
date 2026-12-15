@@ -93,7 +93,7 @@ export function AdminAnalyticsPage() {
               <CardDescription>{t("admin.analytics.funnelDesc")}</CardDescription>
             </CardHeader>
             <CardContent className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height={216} minWidth={0}>
                 <BarChart data={funnelData} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                   <XAxis type="number" />
@@ -111,7 +111,7 @@ export function AdminAnalyticsPage() {
               <CardDescription>{t("admin.analytics.utilDesc")}</CardDescription>
             </CardHeader>
             <CardContent className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height={216} minWidth={0}>
                 <LineChart data={UTIL}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                   <XAxis dataKey="hour" tick={{ fontSize: 10 }} />
@@ -135,7 +135,7 @@ export function AdminAnalyticsPage() {
                   <TabsTrigger value="area">{t("admin.analytics.tabArea")}</TabsTrigger>
                 </TabsList>
                 <div className="h-56">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height={216} minWidth={0}>
                     <AreaChart data={heatData.slice(0, 24)}>
                       <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                       <XAxis dataKey="hour" tick={{ fontSize: 9 }} />
@@ -155,7 +155,7 @@ export function AdminAnalyticsPage() {
               <CardDescription>{t("admin.analytics.routesDesc")}</CardDescription>
             </CardHeader>
             <CardContent className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height={216} minWidth={0}>
                 <BarChart data={ROUTES}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                   <XAxis dataKey="route" tick={{ fontSize: 10 }} />
@@ -173,7 +173,7 @@ export function AdminAnalyticsPage() {
               <CardDescription>{t("admin.analytics.churnDesc")}</CardDescription>
             </CardHeader>
             <CardContent className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height={216} minWidth={0}>
                 <LineChart data={churnLocalized}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                   <XAxis dataKey="month" />

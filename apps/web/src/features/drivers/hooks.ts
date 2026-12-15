@@ -58,6 +58,11 @@ export function useDriverHistoryQuery() {
   });
 }
 
+function isAuthError(err: unknown): boolean {
+  const status = (err as { response?: { status?: number } } | null)?.response?.status;
+  return status === 401 || status === 403;
+}
+
 export function useDriverOrdersQuery(online: boolean) {
   const token = useAuthStore((s) => s.accessToken);
   const isDriver = useIsDriver();
@@ -65,7 +70,13 @@ export function useDriverOrdersQuery(online: boolean) {
     queryKey: driverKeys.orders(),
     queryFn: () => fetchDriverOrdersBundleApi(),
     enabled: !!token && isDriver,
-    refetchInterval: online ? 5000 : false,
+    retry: false,
+    staleTime: 10_000,
+    refetchOnWindowFocus: false,
+    refetchInterval: (query) => {
+      if (!online || isAuthError(query.state.error)) return false;
+      return 15_000;
+    },
   });
 }
 

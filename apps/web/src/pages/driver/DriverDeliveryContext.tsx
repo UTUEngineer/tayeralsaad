@@ -81,7 +81,8 @@ const DriverDeliveryContext = createContext<Ctx | null>(null);
 
 export function DriverDeliveryProvider({ children }: { children: ReactNode }) {
   const [delivery, setDelivery] = useState<ActiveDelivery | null>(null);
-  const ordersQuery = useDriverOrdersQuery(true);
+  // Fetch once on mount (real-time updates come via Socket.IO + AvailableOrdersTab polling)
+  const ordersQuery = useDriverOrdersQuery(false);
 
   useEffect(() => {
     const active = ordersQuery.data?.myDeliveries?.[0];

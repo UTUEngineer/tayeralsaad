@@ -290,14 +290,19 @@ export const shipmentsFeedController = asyncHandler(async (req: Request, res: Re
   const driver = await ensureDriverProfile(req.auth?.userId);
   if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
 
-  const offers = await ShipmentModel.find({
-    status: 'pending',
-    $or: [
-      { driverId: driver._id },
-      { driverId: { $exists: false } },
-      { driverId: null },
-    ],
-  })
+  const feedFilter =
+    req.auth?.role === 'admin'
+      ? { status: 'pending' }
+      : {
+          status: 'pending',
+          $or: [
+            { driverId: driver._id },
+            { driverId: { $exists: false } },
+            { driverId: null },
+          ],
+        };
+
+  const offers = await ShipmentModel.find(feedFilter)
     .sort({ createdAt: -1 })
     .limit(50)
     .lean();
@@ -332,16 +337,20 @@ export const shipmentsAcceptController = asyncHandler(async (req: Request, res: 
 
   const shipId = new mongoose.Types.ObjectId(req.params.id);
   const hist = pushedHistory('assigned', req.auth?.userId);
+  const acceptFilter =
+    req.auth?.role === 'admin'
+      ? { _id: shipId, status: 'pending' }
+      : {
+          _id: shipId,
+          status: 'pending',
+          $or: [
+            { driverId: driver._id },
+            { driverId: { $exists: false } },
+            { driverId: null },
+          ],
+        };
   const update = await ShipmentModel.updateOne(
-    {
-      _id: shipId,
-      status: 'pending',
-      $or: [
-        { driverId: driver._id },
-        { driverId: { $exists: false } },
-        { driverId: null },
-      ],
-    },
+    acceptFilter,
     {
       $set: {
         status: 'assigned',

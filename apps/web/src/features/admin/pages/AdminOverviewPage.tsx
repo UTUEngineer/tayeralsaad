@@ -198,7 +198,7 @@ export function AdminOverviewPage() {
             </Tabs>
           </CardHeader>
           <CardContent className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height={240} minWidth={0}>
               <LineChart data={lineData}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
@@ -216,7 +216,7 @@ export function AdminOverviewPage() {
             <CardDescription>{t("admin.overview.distribution")}</CardDescription>
           </CardHeader>
           <CardContent className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height={240} minWidth={0}>
               <PieChart>
                 <Pie
                   data={pieData}
@@ -245,7 +245,7 @@ export function AdminOverviewPage() {
             <CardDescription>{t("admin.overview.revenueMock")}</CardDescription>
           </CardHeader>
           <CardContent className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height={240} minWidth={0}>
               <BarChart data={revenueByCity}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                 <XAxis dataKey="city" tick={{ fontSize: 10 }} />
