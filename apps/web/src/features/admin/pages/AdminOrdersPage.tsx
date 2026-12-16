@@ -24,7 +24,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { adminAssignShipmentDriverApi } from "@/features/admin/api";
+import {
+  adminAssignShipmentDriverApi,
+  adminCancelShipmentApi,
+  adminDisputeShipmentApi,
+} from "@/features/admin/api";
 import { AdminHeader } from "@/features/admin/components/AdminHeader";
 import { ConfirmDialog } from "@/features/admin/components/ConfirmDialog";
 import { DataTable, normalizeOrderStatus, orderStatusLabel, OrderStatusBadge } from "@/components/shared";
@@ -231,7 +235,17 @@ export function AdminOrdersPage() {
               <DropdownMenuItem onClick={() => toast.success(i18n.t("toasts.refundFlowDemo"))}>
                 {t("admin.ordersPage.actions.issueRefund")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => toast.success(i18n.t("toasts.markDisputeDemo"))}>
+              <DropdownMenuItem
+                onClick={async () => {
+                  try {
+                    await adminDisputeShipmentApi(row.original.id);
+                    toast.success("تم تحويل الشحنة إلى النزاعات بنجاح");
+                    void refresh();
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : "تعذر فتح النزاع");
+                  }
+                }}
+              >
                 {t("admin.ordersPage.actions.markDispute")}
               </DropdownMenuItem>
               <DropdownMenuItem className="text-destructive" onClick={() => setCancelTarget(row.original)}>
@@ -423,7 +437,18 @@ export function AdminOrdersPage() {
           description={t("admin.ordersPage.cancelDescription")}
           confirmLabel={t("admin.ordersPage.cancelConfirm")}
           variant="destructive"
-          onConfirm={() => toast.success(i18n.t("toasts.orderCancelledDemo"))}
+          onConfirm={async () => {
+            if (!cancelTarget) return;
+            try {
+              await adminCancelShipmentApi(cancelTarget.id);
+              toast.success("تم إلغاء الطلب بنجاح");
+              void refresh();
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : "تعذر إلغاء الطلب");
+            } finally {
+              setCancelTarget(null);
+            }
+          }}
         />
 
         <Dialog open={!!assignTarget} onOpenChange={(o) => !o && setAssignTarget(null)}>

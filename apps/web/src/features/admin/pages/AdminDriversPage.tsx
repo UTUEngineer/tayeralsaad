@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { adminUpdateDriverStatusApi } from "@/features/admin/api";
 import { AdminHeader } from "@/features/admin/components/AdminHeader";
 import { ConfirmDialog } from "@/features/admin/components/ConfirmDialog";
 import { DataTable } from "@/components/shared";
@@ -94,10 +95,30 @@ function DriverRejectModal({
 
 export function AdminDriversPage() {
   const { t, i18n } = useTranslation();
-  const { rows, pendingApplications, query, setQuery } = useDrivers();
+  const { rows, pendingApplications, query, setQuery, refetch } = useDrivers();
   const [selected, setSelected] = useState<AdminDriverRow | null>(null);
   const [rejecting, setRejecting] = useState<AdminDriverRow | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<AdminDriverRow | null>(null);
+
+  async function changeDriverStatus(
+    driver: AdminDriverRow,
+    status: "active" | "suspended" | "rejected",
+    reason?: string,
+  ) {
+    try {
+      await adminUpdateDriverStatusApi(driver.id, status, reason);
+      await refetch();
+      if (status === "active") {
+        toast.success(i18n.t("toasts.approvedDriverDemo", { name: driver.name }));
+      } else if (status === "suspended") {
+        toast.success(i18n.t("toasts.driverSuspendedDemo"));
+      } else {
+        toast.success(i18n.t("toasts.driverRejected", { name: driver.name, reason: reason ?? "" }));
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "تعذر تحديث حالة السائق");
+    }
+  }
 
   const columns = useMemo<ColumnDef<AdminDriverRow>[]>(
     () => [
@@ -236,7 +257,7 @@ export function AdminDriversPage() {
                               size="sm"
                               className="gap-1"
                               type="button"
-                              onClick={() => toast.success(i18n.t("toasts.approvedDriverDemo", { name: d.name }))}
+                              onClick={() => void changeDriverStatus(d, "active")}
                             >
                               <Check className="h-3 w-3" />
                               {t("admin.drivers.approve")}
@@ -318,7 +339,10 @@ export function AdminDriversPage() {
           description={t("admin.drivers.suspendDesc")}
           confirmLabel={t("admin.drivers.suspendConfirm")}
           variant="destructive"
-          onConfirm={() => toast.success(i18n.t("toasts.driverSuspendedDemo"))}
+          onConfirm={() => {
+            if (suspendTarget) void changeDriverStatus(suspendTarget, "suspended");
+            setSuspendTarget(null);
+          }}
         />
 
         {rejecting ? (
@@ -327,7 +351,7 @@ export function AdminDriversPage() {
             driverName={rejecting.name}
             onDismiss={() => setRejecting(null)}
             onSubmit={(data) => {
-              toast.success(i18n.t("toasts.driverRejected", { name: rejecting.name, reason: data.reason }));
+              void changeDriverStatus(rejecting, "rejected", data.reason);
               setRejecting(null);
             }}
           />

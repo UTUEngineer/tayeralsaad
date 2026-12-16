@@ -12,6 +12,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { NotFoundError, ValidationError } from '../utils/httpError.js';
 import { isAssignableDriver, notifyAssignedDriver } from '../services/dispatchService.js';
 import { adminResetUserPassword } from '../services/authService.js';
+import { enrichShipmentDocs } from '../services/shipmentPresenter.js';
 
 export const adminOverviewController = asyncHandler(async (_req: Request, res: Response) => {
   const startDay = new Date();
@@ -157,10 +158,10 @@ export const adminShipmentsController = asyncHandler(async (req: Request, res: R
   }
 
   const [items, total] = await Promise.all([
-    ShipmentModel.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(limit),
+    ShipmentModel.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
     ShipmentModel.countDocuments(filter),
   ]);
-  sendOk(res, { items, total });
+  sendOk(res, { items: await enrichShipmentDocs(items), total });
 });
 
 export const adminCitiesController = asyncHandler(async (_req: Request, res: Response) => {
@@ -190,10 +191,10 @@ export const adminDisputesListController = asyncHandler(async (req: Request, res
   }
 
   const [items, total] = await Promise.all([
-    ShipmentModel.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(limit),
+    ShipmentModel.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
     ShipmentModel.countDocuments(filter),
   ]);
-  sendOk(res, { items, total });
+  sendOk(res, { items: await enrichShipmentDocs(items), total });
 });
 
 export const adminDisputeResolveController = asyncHandler(async (req: Request, res: Response) => {

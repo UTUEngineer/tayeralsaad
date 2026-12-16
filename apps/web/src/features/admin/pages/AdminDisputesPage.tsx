@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { adminResolveDisputeApi } from "@/features/admin/api";
 import { AdminHeader } from "@/features/admin/components/AdminHeader";
 import { PermissionGate } from "@/features/admin/components/PermissionGate";
 import { createDisputeDecisionSchema, type DisputeDecisionFormValues } from "@/features/admin/formSchemas";
@@ -81,7 +82,7 @@ function DisputeDecisionForm({
 
 export function AdminDisputesPage() {
   const { t, i18n } = useTranslation();
-  const { rows, query, setQuery } = useDisputes();
+  const { rows, query, setQuery, refetch } = useDisputes();
   const [detail, setDetail] = useState<AdminDisputeRow | null>(null);
 
   const openRows = rows.filter((r) => r.status === "open");
@@ -180,9 +181,18 @@ export function AdminDisputesPage() {
                 </div>
                 <DisputeDecisionForm
                   key={`${i18n.language}-${detail.id}`}
-                  onSubmitted={(data) => {
-                    toast.success(i18n.t("toasts.decisionRecorded", { decision: data.decision }));
-                    setDetail(null);
+                  onSubmitted={async (data) => {
+                    try {
+                      await adminResolveDisputeApi(
+                        detail.id,
+                        `[${data.decision}] ${data.note.trim()}`,
+                      );
+                      toast.success(i18n.t("toasts.decisionRecorded", { decision: data.decision }));
+                      setDetail(null);
+                      await refetch();
+                    } catch (e) {
+                      toast.error(e instanceof Error ? e.message : "تعذر حفظ قرار النزاع");
+                    }
                   }}
                 />
               </div>

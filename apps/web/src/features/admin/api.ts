@@ -133,6 +133,64 @@ export async function adminAssignShipmentDriverApi(shipmentId: string, driverId:
   unwrap(raw);
 }
 
+/** Real API: PATCH /admin/drivers/:id/status */
+export async function adminUpdateDriverStatusApi(
+  driverId: string,
+  status: "active" | "suspended" | "rejected" | "pending_review",
+  reason?: string,
+): Promise<void> {
+  const raw = await apiRequestUnchecked<unknown>({
+    method: "PATCH",
+    url: `/admin/drivers/${encodeURIComponent(driverId)}/status`,
+    data: { status, ...(reason ? { reason } : {}) },
+  });
+  unwrap(raw);
+}
+
+/** Real API: POST /shipments/:id/cancel (admin allowed) */
+export async function adminCancelShipmentApi(shipmentId: string, reason = "إلغاء من قبل الإدارة"): Promise<void> {
+  const raw = await apiRequestUnchecked<unknown>({
+    method: "POST",
+    url: `/shipments/${encodeURIComponent(shipmentId)}/cancel`,
+    data: { reason },
+  });
+  unwrap(raw);
+}
+
+/** Real API: POST /shipments/:id/dispute (admin allowed) */
+export async function adminDisputeShipmentApi(shipmentId: string, reason = "تم فتح نزاع بواسطة الإدارة"): Promise<void> {
+  const raw = await apiRequestUnchecked<unknown>({
+    method: "POST",
+    url: `/shipments/${encodeURIComponent(shipmentId)}/dispute`,
+    data: { reason, photoUrls: [] },
+  });
+  unwrap(raw);
+}
+
+/** Real API: POST /admin/disputes/:id/resolve */
+export async function adminResolveDisputeApi(
+  shipmentId: string,
+  resolution: string,
+  refundAmount?: number,
+): Promise<void> {
+  const raw = await apiRequestUnchecked<unknown>({
+    method: "POST",
+    url: `/admin/disputes/${encodeURIComponent(shipmentId)}/resolve`,
+    data: { resolution, ...(refundAmount !== undefined ? { refundAmount } : {}) },
+  });
+  unwrap(raw);
+}
+
+/** Real API: POST /admin/payouts/:id/process */
+export async function adminProcessPayoutApi(payoutId: string, status: "paid" | "failed"): Promise<void> {
+  const raw = await apiRequestUnchecked<unknown>({
+    method: "POST",
+    url: `/admin/payouts/${encodeURIComponent(payoutId)}/process`,
+    data: { status },
+  });
+  unwrap(raw);
+}
+
 /** MISSING CAPABILITY: no promotions endpoint on the API. */
 export async function fetchPromotionsApi() {
   return z.array(promotionSchema).parse([]);

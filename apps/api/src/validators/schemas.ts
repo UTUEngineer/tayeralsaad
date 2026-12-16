@@ -189,7 +189,7 @@ export const shipmentDeliverSchema = z.object({
 
 export const shipmentDisputeSchema = z.object({
   reason: z.string().min(3),
-  photoUrls: z.array(z.string().url()).min(1),
+  photoUrls: z.array(z.string().url()).optional().default([]),
 });
 
 export const shipmentsMineQuerySchema = paginationQuerySchema.extend({

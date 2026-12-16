@@ -21,7 +21,6 @@ function statusToStep(status?: string): DeliveryStep {
     case "ARRIVED_PICKUP":
       return "arrived_pickup";
     case "PICKED_UP":
-      return "picked_up";
     case "IN_TRANSIT":
       return "navigate_delivery";
     case "ARRIVED_DROPOFF":

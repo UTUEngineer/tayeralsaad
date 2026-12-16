@@ -68,8 +68,16 @@ function mapsUrl(query: string) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-function ReportIssueForm({ onDismiss }: { onDismiss: () => void }) {
+function ReportIssueForm({
+  shipmentId,
+  onDismiss,
+}: {
+  shipmentId: string;
+  onDismiss: () => void;
+}) {
   const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
+  const [submitting, setSubmitting] = useState(false);
   const schema = useMemo(() => createReportSchema(t), [t, i18n.language]);
   const form = useForm<ReportForm>({
     resolver: zodResolver(schema),
@@ -83,10 +91,26 @@ function ReportIssueForm({ onDismiss }: { onDismiss: () => void }) {
         <DialogDescription className="sr-only">{t("driver.activeDelivery.dialog.description")}</DialogDescription>
       </DialogHeader>
       <form
-        onSubmit={form.handleSubmit((data) => {
-          toast.success(i18n.t("toasts.reportSent", { category: data.category }));
-          onDismiss();
-          form.reset();
+        onSubmit={form.handleSubmit(async (data) => {
+          setSubmitting(true);
+          try {
+            await apiRequestUnchecked({
+              method: "POST",
+              url: `/shipments/${encodeURIComponent(shipmentId)}/dispute`,
+              data: {
+                reason: `[${data.category}] ${data.note.trim()}`,
+                photoUrls: [],
+              },
+            });
+            void qc.invalidateQueries({ queryKey: driverKeys.all });
+            toast.success(i18n.t("toasts.reportSent", { category: data.category }));
+            onDismiss();
+            form.reset();
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : "تعذر إرسال البلاغ");
+          } finally {
+            setSubmitting(false);
+          }
         })}
         className="space-y-3"
       >
@@ -114,7 +138,7 @@ function ReportIssueForm({ onDismiss }: { onDismiss: () => void }) {
           <Button type="button" variant="outline" onClick={onDismiss}>
             {t("driver.activeDelivery.dialog.cancel")}
           </Button>
-          <Button type="submit" className="bg-[#2563eb] hover:bg-[#2563eb]/90">
+          <Button type="submit" disabled={submitting} className="bg-[#2563eb] hover:bg-[#2563eb]/90">
             {t("driver.activeDelivery.dialog.submit")}
           </Button>
         </DialogFooter>
@@ -457,7 +481,7 @@ export function ActiveDeliveryTab() {
 
       <Dialog open={reportOpen} onOpenChange={setReportOpen}>
         <DialogContent>
-          <ReportIssueForm key={i18n.language} onDismiss={() => setReportOpen(false)} />
+          <ReportIssueForm key={i18n.language} shipmentId={d.id} onDismiss={() => setReportOpen(false)} />
         </DialogContent>
       </Dialog>
     </div>

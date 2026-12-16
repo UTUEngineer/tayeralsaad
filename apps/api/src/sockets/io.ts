@@ -141,7 +141,11 @@ async function handleShipmentSubscribe(socket: AppSocket, trackingRaw: unknown) 
   const code = typeof trackingRaw === 'string' ? trackingRaw.trim().toUpperCase() : '';
   if (!code) return;
 
-  const shipment = await ShipmentModel.findOne({ trackingCode: code }).select({ _id: 1 }).lean();
+  const shipment = await ShipmentModel.findOne({
+    $or: [{ trackingCode: code }, { labelCode: code }],
+  })
+    .select({ _id: 1 })
+    .lean();
   if (!shipment?._id) return;
 
   await socket.join(`shipment:${shipment._id.toString()}`);

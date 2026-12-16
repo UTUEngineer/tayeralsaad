@@ -15,7 +15,9 @@ function firstToken(name?: string): string | undefined {
 
 export const publicTrackingController = asyncHandler(async (req: Request, res: Response) => {
   const code = String(req.params.trackingCode).trim().toUpperCase();
-  const shipment = await ShipmentModel.findOne({ trackingCode: code }).lean();
+  const shipment = await ShipmentModel.findOne({
+    $or: [{ trackingCode: code }, { labelCode: code }],
+  }).lean();
 
   if (!shipment) {
     throw new NotFoundError('TRACKING_NOT_FOUND', 'رمز غير معروف', 'Tracking code not recognized.');
@@ -54,10 +56,12 @@ export const publicTrackingController = asyncHandler(async (req: Request, res: R
     shipmentId: shipment._id?.toString(),
     status: shipment.status,
     trackingCode: shipment.trackingCode,
+    labelCode: shipment.labelCode ?? undefined,
     pickupCity: shipment.pickup.city,
     pickupLocation: shipment.pickup?.location ?? undefined,
     dropoffCity: shipment.dropoff.city,
     dropoffLocation: shipment.dropoff?.location ?? undefined,
+    totalPrice: shipment.pricing?.total ?? 0,
     receiver: {
       firstName: firstToken(shipment.receiver.name),
     },
