@@ -125,14 +125,46 @@ export const createShipmentSchema = shipmentQuoteFields
       phone: z.string(),
     }),
     paymentMethod: z.enum(['cash_on_delivery', 'zaincash', 'fastpay', 'fib', 'asia_hawala']),
-    /** Optional: sender picks a specific driver. Otherwise the system assigns one. */
+    /** Optional: sender picks a specific driver. Otherwise left open for available drivers. */
     driverId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+    /** Optional pre-printed sticker QR/Barcode code (e.g. TSL-XXXX) bound on creation. */
+    labelCode: z
+      .string()
+      .trim()
+      .transform((s) => s.toUpperCase())
+      .refine((s) => /^[A-Z0-9-]{4,40}$/.test(s), { message: 'Invalid label code' })
+      .optional(),
   })
   .superRefine((val, ctx) => {
     if (val.service === 'scheduled' && !val.scheduledFor) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['scheduledFor'], message: 'required' });
     }
   });
+
+export const driverScanPickupSchema = z.object({
+  labelCode: z
+    .string()
+    .trim()
+    .transform((s) => s.toUpperCase())
+    .refine((s) => /^[A-Z0-9-]{4,40}$/.test(s), { message: 'Invalid label code' }),
+});
+
+export const driverQuickCreateSchema = z.object({
+  labelCode: z
+    .string()
+    .trim()
+    .transform((s) => s.toUpperCase())
+    .refine((s) => /^[A-Z0-9-]{4,40}$/.test(s), { message: 'Invalid label code' })
+    .optional(),
+  merchantName: z.string().trim().min(1).max(120),
+  receiverName: z.string().trim().max(120).optional(),
+  receiverPhone: z.string().trim().min(5).max(30),
+  city: z.string().trim().min(1).max(60).default('baghdad'),
+  area: z.string().trim().min(1).max(160),
+  street: z.string().trim().max(160).optional(),
+  totalPrice: z.coerce.number().min(0).max(50_000_000),
+  notes: z.string().trim().max(500).optional(),
+});
 
 export const cancelShipmentSchema = z.object({
   reason: z.string().min(3),
@@ -144,14 +176,15 @@ export const rateShipmentSchema = z.object({
 });
 
 export const shipmentPickupVerifySchema = z.object({
-  otp: z.string().length(4),
-  photoUrl: z.string().url(),
+  otp: z.string().trim().max(8).optional(),
+  photoUrl: z.string().url().optional(),
 });
 
 export const shipmentDeliverSchema = z.object({
-  otp: z.string().length(4),
-  photoUrl: z.string().url(),
+  otp: z.string().trim().max(8).optional(),
+  photoUrl: z.string().url().optional(),
   signatureUrl: z.string().url().optional(),
+  note: z.string().trim().max(500).optional(),
 });
 
 export const shipmentDisputeSchema = z.object({

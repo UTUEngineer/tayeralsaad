@@ -230,6 +230,13 @@ export default function DriverRequestsScreen() {
 
       {!applyGate ? (
         <>
+          <Button
+            containerClassName="mb-4"
+            onPress={() => router.push('/(driver)/quick-scan')}
+          >
+            {locale === 'en' ? 'Quick Scan & Pickup Sticker' : 'استلام شحنة جديدة (مسح ستيكر)'}
+          </Button>
+
           <View className="mb-4 rounded-2xl border border-border bg-surface px-4 py-4">
             <Text className="text-xs uppercase text-inkSoft">{t('driver.dashboard.earningsToday')}</Text>
             <Text className="mt-2 text-2xl font-bold text-primary">{formatIQD(MOCK_EARNINGS_TODAY_IQD, locale)}</Text>

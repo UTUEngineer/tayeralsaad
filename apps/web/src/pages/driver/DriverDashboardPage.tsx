@@ -2,6 +2,7 @@ import {
   DollarSign,
   Flame,
   Package,
+  QrCode,
   Star,
   TrendingUp,
   Truck,
@@ -12,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { FEATURES } from "@/config/features";
@@ -21,6 +23,7 @@ import { useDriverOnline } from "@/hooks/driver/useDriverOnline";
 import { formatAppCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useActiveDelivery } from "@/pages/driver/DriverDeliveryContext";
+import { DriverQuickScanModal } from "@/pages/driver/DriverQuickScanModal";
 import { DriverVerificationBanner } from "@/pages/driver/DriverVerificationBanner";
 import { AvailableOrdersTab } from "@/pages/driver/tabs/AvailableOrdersTab";
 import { ActiveDeliveryTab } from "@/pages/driver/tabs/ActiveDeliveryTab";
@@ -44,6 +47,8 @@ export function DriverDashboardPage() {
   const profileQuery = useDriverProfileQuery();
   const { delivery } = useActiveDelivery();
   const [completedScope, setCompletedScope] = useState<"today" | "week">("today");
+  const [quickScanOpen, setQuickScanOpen] = useState(false);
+  const isAr = i18n.language.toLowerCase().startsWith("ar");
 
   useEffect(() => {
     if (rawTab && !isTab(rawTab)) {
@@ -84,21 +89,38 @@ export function DriverDashboardPage() {
           </h1>
           <p className="text-sm text-muted-foreground">{t("driver.dashboard.subtitle")}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">{t("driver.dashboard.online")}</span>
-            <Switch checked={online} onCheckedChange={setOnline} aria-label={t("driver.dashboard.onlineAria")} />
-          </div>
-          <Badge
-            className={cn(
-              "px-2.5 py-0.5 capitalize",
-              online ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-slate-100 text-slate-700",
-            )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            size="lg"
+            className="min-h-12 gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
+            onClick={() => setQuickScanOpen(true)}
           >
-            {online ? t("driver.dashboard.receivingOffers") : t("driver.dashboard.offlineBadge")}
-          </Badge>
+            <QrCode className="h-5 w-5" />
+            {isAr ? "استلام شحنة جديدة (مسح ستيكر)" : "Quick Scan & Pickup"}
+          </Button>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium">{t("driver.dashboard.online")}</span>
+              <Switch checked={online} onCheckedChange={setOnline} aria-label={t("driver.dashboard.onlineAria")} />
+            </div>
+            <Badge
+              className={cn(
+                "px-2.5 py-0.5 capitalize",
+                online ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-slate-100 text-slate-700",
+              )}
+            >
+              {online ? t("driver.dashboard.receivingOffers") : t("driver.dashboard.offlineBadge")}
+            </Badge>
+          </div>
         </div>
       </div>
+
+      <DriverQuickScanModal
+        open={quickScanOpen}
+        onOpenChange={setQuickScanOpen}
+        onPickedUp={() => setTab("active")}
+      />
 
       {FEATURES.driverStats ? (
       <>

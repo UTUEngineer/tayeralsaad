@@ -1,31 +1,22 @@
-import { DollarSign, Loader2, Package, Truck } from "lucide-react";
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Banknote, Camera, ChevronDown, ChevronUp, Loader2, MapPin, QrCode, Truck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { getCities, type City } from "@/api";
-import { fetchAvailableDriversApi, type AvailableDriver } from "@/features/drivers/api";
-import { apiRequestUnchecked } from "@/lib/api/client";
-import { LinkLabelCard } from "@/features/orders/components";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { useCreateOrderMutation } from "@/features/orders/hooks";
-import { cityCenter } from "@/features/orders/cityCenters";
-import type { LatLng } from "@/features/orders/components/LocationPicker";
-import type { CreateShipmentInput, QuoteInput } from "@/features/orders/createSchemas";
-import { PACKAGE_TYPES, PAYMENT_METHODS, SERVICES, WEIGHT_TIERS, enumLabel } from "@/features/orders/enums";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
-import { useAuth } from "@/context/AuthContext";
+import { fetchAvailableDriversApi, type AvailableDriver } from "@/features/drivers/api";
+import { cityCenter } from "@/features/orders/cityCenters";
+import { OrderQRScannerModal } from "@/features/orders/components";
+import LocationPicker, { type LatLng } from "@/features/orders/components/LocationPicker";
+import type { CreateShipmentInput } from "@/features/orders/createSchemas";
+import { useCreateOrderMutation } from "@/features/orders/hooks";
 import { formatAppCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-// Leaflet + the picker load only on this route, keeping the main bundle lean.
-const LocationPicker = lazy(() => import("@/features/orders/components/LocationPicker"));
 
 type Props = {
   onSuccess?: () => void;
@@ -33,484 +24,442 @@ type Props = {
   variant?: "modal" | "page";
 };
 
-const PRIMARY = "#2563eb";
-const DROP_COLOR = "#059669";
+const FALLBACK_CITIES: City[] = [
+  { id: "baghdad", name: "بغداد", country: "IQ" },
+  { id: "basra", name: "البصرة", country: "IQ" },
+  { id: "erbil", name: "أربيل", country: "IQ" },
+  { id: "mosul", name: "الموصل", country: "IQ" },
+  { id: "najaf", name: "النجف", country: "IQ" },
+  { id: "karbala", name: "كربلاء", country: "IQ" },
+  { id: "sulaymaniyah", name: "السليمانية", country: "IQ" },
+  { id: "kirkuk", name: "كركوك", country: "IQ" },
+];
 
 export function CreateOrderForm({ onSuccess, onClose, variant = "page" }: Props) {
   const { t, i18n } = useTranslation();
-  const lang = i18n.language;
-  const { auth } = useAuth();
+  const isAr = i18n.language.toLowerCase().startsWith("ar");
   const createMutation = useCreateOrderMutation();
 
   const [searchParams] = useSearchParams();
-  const [createdId, setCreatedId] = useState<string | null>(null);
-  const [cities, setCities] = useState<City[]>([]);
+  const [cities, setCities] = useState<City[]>(FALLBACK_CITIES);
   const [availableDrivers, setAvailableDrivers] = useState<AvailableDriver[]>([]);
-  const [selectedDriverId, setSelectedDriverId] = useState<string>(() => searchParams.get("driverId") ?? "");
 
-  // Package
-  const [pkgType, setPkgType] = useState<string>("");
-  const [weightTier, setWeightTier] = useState<string>("");
-  const [description, setDescription] = useState("");
-  const [declaredValue, setDeclaredValue] = useState("");
+  // 1. Pre-printed sticker (Scan-to-Bind)
+  const [labelCode, setLabelCode] = useState<string>(() => (searchParams.get("label") ?? "").trim().toUpperCase());
+  const [scannerOpen, setScannerOpen] = useState(false);
 
-  // Pickup
-  const [pickupCity, setPickupCity] = useState("");
-  const [pickupArea, setPickupArea] = useState("");
-  const [pickupStreet, setPickupStreet] = useState("");
-  const [pickupPin, setPickupPin] = useState<LatLng | null>(null);
+  // 2. Receiver phone & optional name
+  const [receiverPhone, setReceiverPhone] = useState("");
+  const [receiverName, setReceiverName] = useState("");
 
-  // Dropoff
-  const [dropCity, setDropCity] = useState("");
+  // 3. City & Dropoff address
+  const [dropCity, setDropCity] = useState("baghdad");
   const [dropArea, setDropArea] = useState("");
   const [dropStreet, setDropStreet] = useState("");
-  const [dropPin, setDropPin] = useState<LatLng | null>(null);
 
-  // Receiver + options
-  const [receiverName, setReceiverName] = useState("");
-  const [receiverPhone, setReceiverPhone] = useState("");
-  const [service, setService] = useState("standard");
-  const [scheduledFor, setScheduledFor] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("cash_on_delivery");
-  const [acceptTerms, setAcceptTerms] = useState(false);
+  // 4. Total price with delivery (IQD)
+  const [customPrice, setCustomPrice] = useState("");
+
+  // 5. Driver selection (specific or open)
+  const [selectedDriverId, setSelectedDriverId] = useState<string>(() => searchParams.get("driverId") ?? "");
+
+  // Optional advanced / pickup & map details (collapsed by default for 1-screen speed)
+  const [showMore, setShowMore] = useState(false);
+  const [pickupCity, setPickupCity] = useState("baghdad");
+  const [pickupArea, setPickupArea] = useState("");
+  const [notes, setNotes] = useState("");
+  const [pickupPin, setPickupPin] = useState<LatLng>(() => cityCenter("baghdad"));
+  const [dropPin, setDropPin] = useState<LatLng>(() => cityCenter("baghdad"));
 
   useEffect(() => {
-    void getCities().then(setCities).catch(() => setCities([]));
+    let alive = true;
+    getCities()
+      .then((list) => {
+        if (alive && list.length > 0) setCities(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
-    void fetchAvailableDriversApi(pickupCity || undefined)
-      .then(setAvailableDrivers)
-      .catch(() => setAvailableDrivers([]));
+    let alive = true;
+    fetchAvailableDriversApi(pickupCity || undefined)
+      .then((list) => {
+        if (alive) setAvailableDrivers(list);
+      })
+      .catch(() => {
+        if (alive) setAvailableDrivers([]);
+      });
+    return () => {
+      alive = false;
+    };
   }, [pickupCity]);
 
-  // Default pickup city to the sender's home city once cities load.
   useEffect(() => {
-    if (!pickupCity && auth?.user.cityId && cities.some((c) => c.id === auth.user.cityId)) {
-      setPickupCity(auth.user.cityId);
+    setDropPin(cityCenter(dropCity));
+  }, [dropCity]);
+
+  useEffect(() => {
+    setPickupPin(cityCenter(pickupCity));
+  }, [pickupCity]);
+
+  const parsedPrice = useMemo(() => {
+    const trimmed = customPrice.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+  }, [customPrice]);
+
+  function blockReason(): string | null {
+    const cleanCode = labelCode.trim().toUpperCase();
+    if (cleanCode && !/^[A-Z0-9-]{4,40}$/.test(cleanCode)) {
+      return isAr ? "رقم الستيكر غير صالح (حروف وأرقام وشرطة فقط)" : "Invalid sticker code format.";
     }
-  }, [auth?.user.cityId, cities, pickupCity]);
-
-  const isAr = lang.toLowerCase().startsWith("ar");
-  const parsedPrice =
-    declaredValue.trim() !== "" && Number.isFinite(Number(declaredValue)) && Number(declaredValue) >= 0
-      ? Math.round(Number(declaredValue))
-      : null;
-
-  const scheduledOk = service !== "scheduled" || !!scheduledFor;
-
-  // Build the shipment payload with the exact manual price (no distance-based quote).
-  const quoteInput: QuoteInput | null = useMemo(() => {
-    if (!pickupCity || !pickupArea || !pickupPin) return null;
-    if (!dropCity || !dropArea || !dropPin) return null;
-    if (!pkgType || !weightTier || !service) return null;
-    if (!scheduledOk || parsedPrice === null) return null;
-    return {
-      pickup: {
-        city: pickupCity,
-        area: pickupArea,
-        ...(pickupStreet ? { street: pickupStreet } : {}),
-        location: pickupPin,
-      },
-      dropoff: {
-        city: dropCity,
-        area: dropArea,
-        ...(dropStreet ? { street: dropStreet } : {}),
-        location: dropPin,
-      },
-      package: {
-        type: pkgType as QuoteInput["package"]["type"],
-        weightTier: weightTier as QuoteInput["package"]["weightTier"],
-        ...(description ? { description } : {}),
-        declaredValue: parsedPrice,
-      },
-      service: service as QuoteInput["service"],
-      ...(service === "scheduled" && scheduledFor ? { scheduledFor: new Date(scheduledFor).toISOString() } : {}),
-      customPrice: parsedPrice,
-    };
-  }, [
-    pickupCity, pickupArea, pickupStreet, pickupPin,
-    dropCity, dropArea, dropStreet, dropPin,
-    pkgType, weightTier, description, parsedPrice, service, scheduledFor, scheduledOk,
-  ]);
-
-  /** Returns a localized reason when submit must be blocked, or null when ready. */
-  function submitBlockReason(): string | null {
-    if (!pickupCity || !pickupArea) return t("orders.create.missingPickupAddress");
-    if (!pickupPin) return t("orders.create.missingPickupPin");
-    if (!dropCity || !dropArea) return t("orders.create.missingDropoffAddress");
-    if (!dropPin) return t("orders.create.missingDropoffPin");
-    if (!pkgType || !weightTier) return t("orders.create.missingPackage");
+    if (receiverPhone.trim().length < 5) {
+      return isAr ? "أدخل رقم هاتف المستلم" : "Enter receiver phone number.";
+    }
+    if (!dropArea.trim()) {
+      return isAr ? "أدخل المنطقة / العنوان" : "Enter delivery area / address.";
+    }
     if (parsedPrice === null) {
-      return isAr ? "يرجى إدخال السعر المحدد للطلب (د.ع)" : "Please enter the specified order price (IQD).";
+      return isAr ? "أدخل المبلغ الكلي مع التوصيل (د.ع)" : "Enter total price with delivery (IQD).";
     }
-    if (service === "scheduled" && !scheduledFor) return t("orders.create.fixErrors");
-    if (!quoteInput) return t("orders.create.quoteHintIncomplete");
-    if (!receiverName.trim() || receiverPhone.trim().length < 5) return t("orders.create.fixErrors");
-    if (!acceptTerms) return t("toasts.acceptTermsPlace", { defaultValue: "Please accept the terms." });
     return null;
   }
 
-  const blockReason = submitBlockReason();
-  const canSubmit = blockReason === null && !createMutation.isPending;
+  const reason = blockReason();
+  const canSubmit = reason === null && !createMutation.isPending;
 
-  async function submit() {
-    const blocked = submitBlockReason();
+  async function handleSubmit() {
+    const blocked = blockReason();
     if (blocked) {
       toast.error(blocked);
       return;
     }
-    if (!quoteInput || parsedPrice === null) {
-      toast.error(isAr ? "يرجى إدخال السعر المحدد للطلب" : "Please enter the order price.");
-      return;
-    }
+    if (parsedPrice === null) return;
+
+    const cleanCode = labelCode.trim().toUpperCase();
+    const effPickupCity = (pickupCity || dropCity || "baghdad").trim().toLowerCase();
+    const effDropCity = (dropCity || "baghdad").trim().toLowerCase();
+    const effPickupArea = pickupArea.trim() || (isAr ? "عنوان التاجر" : "Merchant pickup");
+
     const payload: CreateShipmentInput = {
-      ...quoteInput,
-      receiver: { name: receiverName.trim(), phone: receiverPhone.trim() },
-      paymentMethod: paymentMethod as CreateShipmentInput["paymentMethod"],
+      pickup: {
+        city: effPickupCity,
+        area: effPickupArea,
+        location: pickupPin,
+      },
+      dropoff: {
+        city: effDropCity,
+        area: dropArea.trim(),
+        ...(dropStreet.trim() ? { street: dropStreet.trim() } : {}),
+        location: dropPin,
+      },
+      package: {
+        type: "small",
+        weightTier: "medium",
+        ...(notes.trim() ? { description: notes.trim() } : {}),
+        declaredValue: parsedPrice,
+      },
+      service: "standard",
       customPrice: parsedPrice,
+      receiver: {
+        name: receiverName.trim() || receiverPhone.trim(),
+        phone: receiverPhone.trim(),
+      },
+      paymentMethod: "cash_on_delivery",
       ...(selectedDriverId ? { driverId: selectedDriverId } : {}),
+      ...(cleanCode ? { labelCode: cleanCode } : {}),
     };
+
     try {
-      const created = await createMutation.mutateAsync(payload);
-      toast.success(t("orders.create.success"));
-      const label = searchParams.get("label");
-      if (label) {
-        try {
-          await apiRequestUnchecked({ method: "PATCH", url: `/shipments/${created.order.id}/label`, data: { labelCode: label } });
-          toast.success("تم ربط الملصق بالطلب");
-          onSuccess?.();
-          onClose?.();
-          return;
-        } catch {
-          toast.error("تعذر ربط الملصق، امسحه مرة ثانية");
-        }
-      }
-      setCreatedId(created.order.id);
+      await createMutation.mutateAsync(payload);
+      toast.success(
+        cleanCode
+          ? isAr
+            ? `تم إنشاء الطلب وربطه بالستيكر ${cleanCode} بنجاح!`
+            : `Order created and bound to sticker ${cleanCode}!`
+          : t("orders.create.success"),
+      );
+      setLabelCode("");
+      setReceiverPhone("");
+      setReceiverName("");
+      setDropArea("");
+      setDropStreet("");
+      setCustomPrice("");
+      setNotes("");
+      onSuccess?.();
+      onClose?.();
     } catch (e) {
       const msg = e instanceof Error ? e.message : t("orders.create.submitFailed");
       toast.error(msg || t("orders.create.submitFailed"));
     }
   }
 
-  const mapFallback = (
-    <div className="flex h-[280px] w-full items-center justify-center rounded-xl border bg-muted/40 text-sm text-muted-foreground">
-      <Loader2 className="me-2 h-4 w-4 animate-spin" /> {t("orders.create.mapLoading")}
-    </div>
-  );
-
   return (
-    <div className={cn("space-y-6", variant === "page" && "max-w-3xl")}>
-      {searchParams.get("label") ? (
-        <p className="rounded-md border p-3 text-sm">سيُربط هذا الطلب بالملصق <b dir="ltr">{searchParams.get("label")}</b></p>
-      ) : null}
-      {/* Package */}
-      <section className="space-y-4">
-        <h2 className="flex items-center gap-2 text-base font-semibold">
-          <Package className="h-4 w-4 text-primary" /> {t("orders.create.sectionPackage")}
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="pkgType">{t("orders.create.packageType")}</Label>
-            <NativeSelect id="pkgType" value={pkgType} onChange={(e) => setPkgType(e.target.value)}>
-              <option value="">{t("orders.create.selectPackageType")}</option>
-              {PACKAGE_TYPES.map((o) => (
-                <option key={o.value} value={o.value}>{enumLabel(PACKAGE_TYPES, o.value, lang)}</option>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="weightTier">{t("orders.create.weightTier")}</Label>
-            <NativeSelect id="weightTier" value={weightTier} onChange={(e) => setWeightTier(e.target.value)}>
-              <option value="">{t("orders.create.selectWeight")}</option>
-              {WEIGHT_TIERS.map((o) => (
-                <option key={o.value} value={o.value}>{enumLabel(WEIGHT_TIERS, o.value, lang)}</option>
-              ))}
-            </NativeSelect>
-          </div>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="description">{t("orders.create.description")}</Label>
-            <Input
-              id="description"
-              value={description}
-              placeholder={t("orders.create.descriptionPlaceholder")}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="declaredValue">{t("orders.create.declaredValue")}</Label>
-            <Input
-              id="declaredValue"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={declaredValue}
-              onChange={(e) => setDeclaredValue(e.target.value)}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Pickup */}
-      <AddressSection
-        title={t("orders.create.sectionPickup")}
-        cities={cities}
-        city={pickupCity}
-        onCity={setPickupCity}
-        area={pickupArea}
-        onArea={setPickupArea}
-        street={pickupStreet}
-        onStreet={setPickupStreet}
-        pin={pickupPin}
-        onPin={setPickupPin}
-        mapLabel={t("orders.create.pickupLocation")}
-        markerColor={PRIMARY}
-        mapFallback={mapFallback}
-        idPrefix="pickup"
-      />
-
-      {/* Dropoff */}
-      <AddressSection
-        title={t("orders.create.sectionDropoff")}
-        cities={cities}
-        city={dropCity}
-        onCity={setDropCity}
-        area={dropArea}
-        onArea={setDropArea}
-        street={dropStreet}
-        onStreet={setDropStreet}
-        pin={dropPin}
-        onPin={setDropPin}
-        mapLabel={t("orders.create.dropoffLocation")}
-        markerColor={DROP_COLOR}
-        mapFallback={mapFallback}
-        idPrefix="dropoff"
-      />
-
-      {/* Receiver */}
-      <section className="space-y-4">
-        <h2 className="text-base font-semibold">{t("orders.create.sectionReceiver")}</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="receiverName">{t("orders.create.receiverName")}</Label>
-            <Input id="receiverName" value={receiverName} onChange={(e) => setReceiverName(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="receiverPhone">{t("orders.create.receiverPhone")}</Label>
-            <Input id="receiverPhone" inputMode="tel" value={receiverPhone} onChange={(e) => setReceiverPhone(e.target.value)} />
-          </div>
-        </div>
-      </section>
-
-      {/* Service & payment */}
-      <section className="space-y-4">
-        <h2 className="text-base font-semibold">{t("orders.create.sectionOptions")}</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="service">{t("orders.create.service")}</Label>
-            <NativeSelect id="service" value={service} onChange={(e) => setService(e.target.value)}>
-              {SERVICES.map((o) => (
-                <option key={o.value} value={o.value}>{enumLabel(SERVICES, o.value, lang)}</option>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="paymentMethod">{t("orders.create.paymentMethod")}</Label>
-            <NativeSelect id="paymentMethod" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-              {PAYMENT_METHODS.map((o) => (
-                <option key={o.value} value={o.value}>{enumLabel(PAYMENT_METHODS, o.value, lang)}</option>
-              ))}
-            </NativeSelect>
-          </div>
-        </div>
-        {service === "scheduled" ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="scheduledFor">{t("orders.create.scheduledFor")}</Label>
-            <Input id="scheduledFor" type="datetime-local" value={scheduledFor} onChange={(e) => setScheduledFor(e.target.value)} />
-          </div>
-        ) : null}
-      </section>
-
-      {/* Manual Fixed Price Card (no distance calculation) */}
-      <Card className="border-primary/30 bg-card">
-        <CardContent className="space-y-3 p-4">
-          <div className="flex items-center gap-2 font-semibold">
-            <DollarSign className="h-4 w-4 text-primary" />
-            {isAr ? "السعر المحدد للطلب / السلع (د.ع)" : "Specified Order / Goods Price (IQD)"}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="order-custom-price" className="text-xs text-muted-foreground">
-              {isAr
-                ? "أدخل السعر المطلوب يدوياً بالدينار العراقي (لا يُحسب حسب المسافة)"
-                : "Enter the exact amount manually in IQD (not calculated by distance)"}
-            </Label>
-            <Input
-              id="order-custom-price"
-              type="number"
-              min={0}
-              step={250}
-              inputMode="numeric"
-              placeholder={isAr ? "مثال: 25000" : "e.g. 25000"}
-              value={declaredValue}
-              onChange={(e) => setDeclaredValue(e.target.value)}
-            />
-          </div>
-          {parsedPrice !== null ? (
-            <div className="flex items-center justify-between border-t pt-2 text-base font-bold">
-              <span>{isAr ? "المبلغ النهائي المحدد:" : "Final Specified Amount:"}</span>
-              <span className="text-primary">{formatAppCurrency(parsedPrice, lang)}</span>
+    <div className={cn("space-y-5", variant === "page" && "max-w-2xl")}>
+      {/* 1. Scan-to-Bind Pre-Printed Sticker */}
+      <section className="rounded-xl border-2 border-primary/25 bg-primary/5 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <QrCode className="h-5 w-5 text-primary" />
+            <div>
+              <h2 className="text-sm font-bold">
+                {isAr ? "1. مسح الستيكر الجاهز الملزوق على الطرد" : "1. Scan Pre-Printed Sticker"}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {isAr
+                  ? "امسح رمز QR/Barcode المطبوع على الستيكر لربطه مباشرةً بالطلب، أو اكتبه يدوياً."
+                  : "Scan the pre-printed sticker QR/Barcode to bind it directly, or type it manually."}
+              </p>
             </div>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      {/* Optional Driver Selection */}
-      <Card className="border-primary/20 bg-primary/5">
-        <CardContent className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label htmlFor="order-driver-select" className="flex items-center gap-2 text-sm font-semibold">
-              <Truck className="h-4 w-4 text-primary" />
-              {lang.toLowerCase().startsWith("ar") ? "اختيار السائق (اختياري)" : "Choose Driver (Optional)"}
-            </Label>
-            <Link
-              to="/dashboard/sender/drivers"
-              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-            >
-              {lang.toLowerCase().startsWith("ar") ? "تصفح جميع السائقين" : "Browse all drivers"}
-            </Link>
           </div>
-          <NativeSelect
-            id="order-driver-select"
-            value={selectedDriverId}
-            onChange={(e) => setSelectedDriverId(e.target.value)}
+          <Button
+            type="button"
+            size="sm"
+            className="gap-1.5 bg-primary text-white hover:bg-primary/90"
+            onClick={() => setScannerOpen(true)}
           >
-            <option value="">
-              {lang.toLowerCase().startsWith("ar")
-                ? "اختيار تلقائي (أقرب سائق متاح)"
-                : "Auto-assign (nearest available driver)"}
-            </option>
-            {availableDrivers.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.isOnline ? "🟢 " : "⚪ "}
-                {d.name}
-                {d.vehicle.model ? ` · ${d.vehicle.model}` : ""}
-                {d.rating.average > 0 ? ` (★ ${d.rating.average.toFixed(1)})` : ""}
+            <Camera className="h-4 w-4" />
+            {isAr ? "فتح الكاميرا للمسح" : "Open Camera Scanner"}
+          </Button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Input
+            dir="ltr"
+            value={labelCode}
+            onChange={(e) => setLabelCode(e.target.value.toUpperCase())}
+            placeholder="TSL-XXXX (اختياري أو بالمسح)"
+            className="font-mono font-semibold bg-background"
+          />
+          {labelCode ? (
+            <Button type="button" variant="outline" size="sm" onClick={() => setLabelCode("")}>
+              {isAr ? "مسح" : "Clear"}
+            </Button>
+          ) : null}
+        </div>
+      </section>
+
+      {/* 2. Receiver Phone & Name */}
+      <section className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="receiverPhone" className="font-semibold">
+            {isAr ? "2. رقم هاتف المستلم *" : "2. Receiver Phone *"}
+          </Label>
+          <Input
+            id="receiverPhone"
+            dir="ltr"
+            inputMode="tel"
+            placeholder="077XXXXXXXX"
+            value={receiverPhone}
+            onChange={(e) => setReceiverPhone(e.target.value)}
+            className="h-11"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="receiverName">
+            {isAr ? "اسم المستلم (اختياري)" : "Receiver Name (optional)"}
+          </Label>
+          <Input
+            id="receiverName"
+            placeholder={isAr ? "مثال: أحمد علي" : "e.g. Ahmed Ali"}
+            value={receiverName}
+            onChange={(e) => setReceiverName(e.target.value)}
+            className="h-11"
+          />
+        </div>
+      </section>
+
+      {/* 3. City & Area / Address */}
+      <section className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="dropCity" className="font-semibold">
+            {isAr ? "3. المحافظة *" : "3. Province / City *"}
+          </Label>
+          <NativeSelect
+            id="dropCity"
+            value={dropCity}
+            onChange={(e) => {
+              setDropCity(e.target.value);
+              if (!showMore) setPickupCity(e.target.value);
+            }}
+          >
+            {cities.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
               </option>
             ))}
           </NativeSelect>
-        </CardContent>
-      </Card>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="dropArea" className="font-semibold">
+            {isAr ? "المنطقة / العنوان *" : "Area / Address *"}
+          </Label>
+          <Input
+            id="dropArea"
+            placeholder={isAr ? "مثال: المنصور - شارع 14 رمضان" : "e.g. Mansour - 14 Ramadan St"}
+            value={dropArea}
+            onChange={(e) => setDropArea(e.target.value)}
+            className="h-11"
+          />
+        </div>
+      </section>
 
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-1 h-4 w-4 rounded border-input"
-          checked={acceptTerms}
-          onChange={(e) => setAcceptTerms(e.target.checked)}
-        />
-        <span>{t("orders.create.acceptTerms")}</span>
-      </label>
+      {/* 4. Total Price with Delivery */}
+      <section className="rounded-xl border border-primary/20 bg-card p-4 space-y-2">
+        <Label htmlFor="customPrice" className="flex items-center gap-1.5 text-sm font-bold">
+          <Banknote className="h-4 w-4 text-primary" />
+          {isAr ? "4. المبلغ الكلي مع التوصيل (د.ع) *" : "4. Total Price with Delivery (IQD) *"}
+        </Label>
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            id="customPrice"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            step={500}
+            placeholder={isAr ? "مثال: 25000" : "e.g. 25000"}
+            value={customPrice}
+            onChange={(e) => setCustomPrice(e.target.value)}
+            className="h-12 max-w-xs text-lg font-bold"
+          />
+          {parsedPrice !== null ? (
+            <span className="text-lg font-bold text-primary">
+              {formatAppCurrency(parsedPrice, i18n.language)}
+            </span>
+          ) : null}
+        </div>
+      </section>
 
-      <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+      {/* 5. Select Driver or Leave Open */}
+      <section className="space-y-1.5">
+        <Label htmlFor="selectedDriverId" className="flex items-center gap-1.5 font-semibold">
+          <Truck className="h-4 w-4 text-primary" />
+          {isAr ? "5. اختيار السائق (أو اتركه عاماً لأقرب سائق)" : "5. Select Driver (or leave open)"}
+        </Label>
+        <NativeSelect
+          id="selectedDriverId"
+          value={selectedDriverId}
+          onChange={(e) => setSelectedDriverId(e.target.value)}
+        >
+          <option value="">
+            {isAr ? "تلقائي — طلب عام متاح لأقرب سائق" : "Automatic — open to nearest available driver"}
+          </option>
+          {availableDrivers.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} {d.isOnline ? (isAr ? "(متصل الآن)" : "(Online)") : ""}
+              {d.vehicle?.plate ? ` · ${d.vehicle.plate}` : ""}
+            </option>
+          ))}
+        </NativeSelect>
+      </section>
+
+      {/* Optional extra details (notes, street, pickup location & map) */}
+      <div className="rounded-lg border bg-muted/20 p-3">
+        <button
+          type="button"
+          className="flex w-full items-center justify-between text-xs font-medium text-muted-foreground"
+          onClick={() => setShowMore((v) => !v)}
+        >
+          <span className="flex items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5" />
+            {isAr ? "تفاصيل إضافية (ملاحظات / نقطة استلام / الخريطة)" : "Optional details (notes / pickup / map)"}
+          </span>
+          {showMore ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        </button>
+
+        {showMore ? (
+          <div className="mt-3 space-y-3 border-t pt-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="dropStreet" className="text-xs">
+                  {isAr ? "أقرب نقطة دالة / الشارع" : "Landmark / Street"}
+                </Label>
+                <Input
+                  id="dropStreet"
+                  value={dropStreet}
+                  onChange={(e) => setDropStreet(e.target.value)}
+                  placeholder={isAr ? "مثال: قرب مول المنصور" : "Near landmark"}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pickupArea" className="text-xs">
+                  {isAr ? "منطقة الاستلام (عنوان التاجر)" : "Pickup Area (Merchant)"}
+                </Label>
+                <Input
+                  id="pickupArea"
+                  value={pickupArea}
+                  onChange={(e) => setPickupArea(e.target.value)}
+                  placeholder={isAr ? "مثال: الكرادة" : "e.g. Karrada"}
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="orderNotes" className="text-xs">
+                {isAr ? "ملاحظات الطلب / محتوى الطرد" : "Order notes / description"}
+              </Label>
+              <Input
+                id="orderNotes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={isAr ? "مثال: قابل للكسر، الاتصال قبل الوصول" : "Fragile, call before arrival"}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">
+                {isAr ? "تحديد موقع التسليم على الخريطة (اختياري)" : "Dropoff Map Pin (optional)"}
+              </Label>
+              <LocationPicker
+                ariaLabel={isAr ? "تحديد موقع التسليم على الخريطة" : "Dropoff Map Pin"}
+                value={dropPin}
+                onChange={setDropPin}
+                markerColor="#10b981"
+                center={cityCenter(dropCity)}
+              />
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Submit */}
+      <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
         {onClose ? (
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {t("actions.cancel", { defaultValue: "Cancel" })}
+          <Button type="button" variant="outline" onClick={onClose}>
+            {t("common.cancel")}
           </Button>
         ) : null}
         <Button
           type="button"
-          className={cn(!canSubmit && "opacity-60")}
-          disabled={createMutation.isPending}
-          onClick={() => void submit()}
+          size="lg"
+          className="min-h-12 w-full sm:w-auto px-8 bg-primary text-white hover:bg-primary/90 font-bold"
+          disabled={!canSubmit}
+          onClick={() => void handleSubmit()}
         >
-          {createMutation.isPending ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
-          {createMutation.isPending ? t("orders.create.submitting") : t("orders.create.submit")}
+          {createMutation.isPending ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin me-2" />
+              {isAr ? "جاري الحفظ..." : "Saving..."}
+            </>
+          ) : isAr ? (
+            "حفظ وإنشاء الشحنة"
+          ) : (
+            "Create Shipment"
+          )}
         </Button>
       </div>
-      <Dialog
-        open={!!createdId}
-        onOpenChange={(v) => {
-          if (v) return;
-          setCreatedId(null);
-          onSuccess?.();
-          onClose?.();
+
+      <OrderQRScannerModal
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        onScannedOrder={(code) => {
+          const clean = String(code ?? "").trim().toUpperCase();
+          setLabelCode(clean);
+          toast.success(isAr ? `تم التقاط الستيكر: ${clean}` : `Sticker captured: ${clean}`);
         }}
-      >
-        <DialogContent>
-          <DialogTitle>ربط الملصق بالطلب</DialogTitle>
-          {createdId ? <LinkLabelCard orderId={createdId} /> : null}
-        </DialogContent>
-      </Dialog>
+      />
     </div>
-  );
-}
-
-type AddressSectionProps = {
-  title: string;
-  cities: City[];
-  city: string;
-  onCity: (v: string) => void;
-  area: string;
-  onArea: (v: string) => void;
-  street: string;
-  onStreet: (v: string) => void;
-  pin: LatLng | null;
-  onPin: (v: LatLng) => void;
-  mapLabel: string;
-  markerColor: string;
-  mapFallback: React.ReactNode;
-  idPrefix: string;
-};
-
-function AddressSection(props: AddressSectionProps) {
-  const { t } = useTranslation();
-  const center = cityCenter(props.city);
-  return (
-    <section className="space-y-4">
-      <h2 className="text-base font-semibold">{props.title}</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor={`${props.idPrefix}City`}>{t("orders.create.city")}</Label>
-          <NativeSelect id={`${props.idPrefix}City`} value={props.city} onChange={(e) => props.onCity(e.target.value)}>
-            <option value="">{t("orders.create.selectCity")}</option>
-            {props.cities.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </NativeSelect>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor={`${props.idPrefix}Area`}>{t("orders.create.area")}</Label>
-          <Input
-            id={`${props.idPrefix}Area`}
-            value={props.area}
-            placeholder={t("orders.create.areaPlaceholder")}
-            onChange={(e) => props.onArea(e.target.value)}
-          />
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor={`${props.idPrefix}Street`}>{t("orders.create.street")}</Label>
-        <Input id={`${props.idPrefix}Street`} value={props.street} onChange={(e) => props.onStreet(e.target.value)} />
-      </div>
-      <div className="space-y-1.5">
-        <Label>{props.mapLabel}</Label>
-        <Suspense fallback={props.mapFallback}>
-          <LocationPicker
-            value={props.pin}
-            onChange={props.onPin}
-            center={center}
-            ariaLabel={props.mapLabel}
-            markerColor={props.markerColor}
-          />
-        </Suspense>
-        <p className="text-xs text-muted-foreground">
-          {props.pin
-            ? t("orders.create.pinSet", { lat: props.pin.lat.toFixed(5), lng: props.pin.lng.toFixed(5) })
-            : t("orders.create.pinNotSet")}
-        </p>
-      </div>
-    </section>
   );
 }

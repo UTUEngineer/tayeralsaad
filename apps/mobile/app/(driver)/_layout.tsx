@@ -36,6 +36,7 @@ export default function DriverShellLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="quick-scan" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="accept/[id]" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="apply" options={{ animation: 'slide_from_right' }} />
     </Stack>

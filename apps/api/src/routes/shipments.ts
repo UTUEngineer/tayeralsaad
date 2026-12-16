@@ -9,6 +9,8 @@ import { validate } from '../middleware/validate.js';
 import {
   cancelShipmentSchema,
   createShipmentSchema,
+  driverQuickCreateSchema,
+  driverScanPickupSchema,
   quoteShipmentBodySchema,
   rateShipmentSchema,
   shipmentDeliverSchema,
@@ -59,6 +61,22 @@ export function buildShipmentsRoutes(): Router {
     authenticate,
     requireRole('driver'),
     ShipmentsController.shipmentsFeedController,
+  );
+
+  router.post(
+    '/shipments/driver/scan-pickup',
+    authenticate,
+    requireRole('driver'),
+    validate('body', driverScanPickupSchema),
+    ShipmentsController.shipmentsDriverScanPickupController,
+  );
+
+  router.post(
+    '/shipments/driver/quick-create',
+    authenticate,
+    requireRole('driver'),
+    validate('body', driverQuickCreateSchema),
+    ShipmentsController.shipmentsDriverQuickCreateController,
   );
 
   router.post(

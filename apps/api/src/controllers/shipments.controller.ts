@@ -121,12 +121,24 @@ export const shipmentsCreateController = asyncHandler(async (req: Request, res: 
     linkedDriverId = req.body.driverId;
   }
 
+  const labelCode =
+    typeof req.body.labelCode === 'string' && req.body.labelCode.trim()
+      ? req.body.labelCode.trim().toUpperCase()
+      : undefined;
+  if (labelCode) {
+    const taken = await ShipmentModel.exists({ labelCode });
+    if (taken) {
+      throw new ConflictError('LABEL_TAKEN', 'الملصق مربوط بطلب آخر مسبقاً', 'Label already linked to another shipment.');
+    }
+  }
+
   const pickupOtp = otpGenerator();
   const deliveryOtp = otpGenerator();
   const receiverPhone = normalizePhone(req.body.receiver.phone);
 
   const shipment = await ShipmentModel.create({
     trackingCode,
+    ...(labelCode ? { labelCode } : {}),
     senderId: new mongoose.Types.ObjectId(req.auth.userId),
     pickup,
     dropoff,
@@ -404,15 +416,18 @@ export const shipmentsArrivedPickupController = asyncHandler(async (req: Request
 
 export const shipmentsPickupController = asyncHandler(async (req: Request, res: Response) => {
   const shipment = await shipmentForRoles(req.params.id, 'driver', req.auth?.userId);
-  if (shipment.status !== 'arrived_pickup') {
+  if (!['assigned', 'arrived_pickup'].includes(shipment.status)) {
     throw new ConflictError('INVALID_STATE', 'حالة غير صالحة', 'Invalid pickup state.');
   }
-  if (shipment.pickupOtp !== req.body.otp) {
+  const suppliedOtp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
+  if (suppliedOtp && shipment.pickupOtp !== suppliedOtp) {
     throw new HttpError(400, 'OTP_INVALID', 'رمز الاستلام غير صحيح', 'Invalid pickup code.');
   }
   shipment.status = 'in_transit';
-  shipment.proofs.pickupPhotoUrl = req.body.photoUrl;
-  shipment.statusHistory.push(pushedHistory('in_transit'));
+  if (req.body?.photoUrl) {
+    shipment.proofs.pickupPhotoUrl = req.body.photoUrl;
+  }
+  shipment.statusHistory.push(pushedHistory('in_transit', req.auth?.userId));
   await shipment.save();
   emitShipmentStatus(shipment.id, shipment.status);
   sendOk(res, sanitizeShipmentForDriver(shipment));
@@ -420,12 +435,12 @@ export const shipmentsPickupController = asyncHandler(async (req: Request, res: 
 
 export const shipmentsArrivedDropController = asyncHandler(async (req: Request, res: Response) => {
   const shipment = await shipmentForRoles(req.params.id, 'driver', req.auth?.userId);
-  if (!['in_transit'].includes(shipment.status)) {
+  if (!['assigned', 'arrived_pickup', 'picked_up', 'in_transit'].includes(shipment.status)) {
     throw new ConflictError('INVALID_STATE', 'حالة غير صالحة', 'Invalid state.');
   }
 
   shipment.status = 'arrived_dropoff';
-  shipment.statusHistory.push(pushedHistory('arrived_dropoff'));
+  shipment.statusHistory.push(pushedHistory('arrived_dropoff', req.auth?.userId));
   await shipment.save();
   emitShipmentStatus(shipment.id, shipment.status);
   sendOk(res, sanitizeShipmentForDriver(shipment));
@@ -433,22 +448,28 @@ export const shipmentsArrivedDropController = asyncHandler(async (req: Request, 
 
 export const shipmentsDeliverController = asyncHandler(async (req: Request, res: Response) => {
   const shipment = await shipmentForRoles(req.params.id, 'driver', req.auth?.userId);
-  if (shipment.status !== 'arrived_dropoff') {
+  if (!['assigned', 'arrived_pickup', 'picked_up', 'in_transit', 'arrived_dropoff'].includes(shipment.status)) {
     throw new ConflictError('INVALID_STATE', 'حالة غير صالحة', 'Invalid delivery state.');
   }
-  if (shipment.deliveryOtp !== req.body.otp) {
+  // Delivery OTP is optional so drivers are never blocked at the customer's door;
+  // validate only when an OTP was explicitly supplied.
+  const suppliedOtp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
+  if (suppliedOtp && shipment.deliveryOtp !== suppliedOtp) {
     throw new HttpError(400, 'OTP_INVALID', 'رمز التسليم غير صحيح', 'Invalid delivery code.');
   }
 
   shipment.status = 'delivered';
-  shipment.proofs.deliveryPhotoUrl = req.body.photoUrl;
-  if (req.body.signatureUrl) shipment.proofs.signatureUrl = req.body.signatureUrl;
+  if (req.body?.photoUrl) shipment.proofs.deliveryPhotoUrl = req.body.photoUrl;
+  if (req.body?.signatureUrl) shipment.proofs.signatureUrl = req.body.signatureUrl;
+  if (typeof req.body?.note === 'string' && req.body.note.trim()) {
+    shipment.dropoff.notes = [shipment.dropoff.notes, req.body.note.trim()].filter(Boolean).join(' | ');
+  }
   if (shipment.payment.method === 'cash_on_delivery') {
     shipment.payment.status = 'captured';
     shipment.payment.paidAt = new Date();
   }
 
-  shipment.statusHistory.push(pushedHistory('delivered'));
+  shipment.statusHistory.push(pushedHistory('delivered', req.auth?.userId));
   await shipment.save();
   emitShipmentStatus(shipment.id, shipment.status);
 
@@ -510,4 +531,155 @@ export const shipmentsByLabelController = asyncHandler(async (req: Request, res:
   if (!found) throw new NotFoundError();
   await shipmentForRoles(found.id, 'either', req.auth?.userId);
   sendOk(res, { id: found.id, trackingCode: found.trackingCode });
+});
+
+/**
+ * Driver Quick Scan & Pickup (`POST /shipments/driver/scan-pickup`):
+ * - If sticker `labelCode` is already linked to a shipment, immediately assigns it to this driver
+ *   and transitions status to `picked_up`.
+ * - If sticker is NOT linked yet, returns `{ mode: 'unlinked', labelCode }` so the driver can
+ *   fill the quick 4-field pickup form and create the shipment immediately in their custody.
+ */
+export const shipmentsDriverScanPickupController = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.auth) throw new ForbiddenError();
+  const driver = await ensureDriverProfile(req.auth.userId);
+  if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
+
+  const code = String(req.body.labelCode ?? '').trim().toUpperCase();
+  const shipment = await ShipmentModel.findOne({
+    $or: [{ labelCode: code }, { trackingCode: code }],
+  });
+
+  if (!shipment) {
+    sendOk(res, { mode: 'unlinked', labelCode: code });
+    return;
+  }
+
+  if (['delivered', 'cancelled'].includes(shipment.status)) {
+    throw new ConflictError(
+      'SHIPMENT_CLOSED',
+      'هذه الشحنة مكتملة أو ملغاة مسبقاً',
+      'This shipment is already delivered or cancelled.',
+    );
+  }
+
+  if (['pending', 'assigned', 'arrived_pickup'].includes(shipment.status)) {
+    shipment.driverId = driver._id;
+    shipment.status = 'picked_up';
+    shipment.statusHistory.push(pushedHistory('picked_up', req.auth.userId));
+    await shipment.save();
+    emitShipmentStatus(shipment.id, shipment.status);
+
+    const enriched = await enrichShipmentDoc(shipment, { stripOtps: 'all' });
+    sendOk(res, { mode: 'picked_up', shipment: enriched });
+    return;
+  }
+
+  const enriched = await enrichShipmentDoc(shipment, { stripOtps: 'all' });
+  sendOk(res, { mode: 'already_picked_up', shipment: enriched });
+});
+
+/**
+ * Driver Quick Create & Pickup (`POST /shipments/driver/quick-create`):
+ * Creates a shipment on the spot when a driver scans an unlinked pre-printed sticker from a merchant,
+ * placing it immediately in the driver's custody with status `picked_up`.
+ */
+export const shipmentsDriverQuickCreateController = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.auth) throw new ForbiddenError();
+  const driver = await ensureDriverProfile(req.auth.userId);
+  if (!driver) throw new NotFoundError('DRIVER_PROFILE_REQUIRED', 'تسجيل السائق غير موجود', 'Driver profile missing.');
+
+  const labelCode =
+    typeof req.body.labelCode === 'string' && req.body.labelCode.trim()
+      ? req.body.labelCode.trim().toUpperCase()
+      : undefined;
+  if (labelCode) {
+    const taken = await ShipmentModel.exists({ labelCode });
+    if (taken) {
+      throw new ConflictError('LABEL_TAKEN', 'الملصق مربوط بطلب آخر مسبقاً', 'Label already linked to another shipment.');
+    }
+  }
+
+  let trackingCode = generateTrackingCode();
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const exists = await ShipmentModel.exists({ trackingCode });
+    if (!exists) break;
+    trackingCode = generateTrackingCode();
+  }
+
+  const city = String(req.body.city ?? 'baghdad').trim().toLowerCase();
+  const area = String(req.body.area ?? '').trim();
+  const street = typeof req.body.street === 'string' ? req.body.street.trim() : undefined;
+  const merchantName = String(req.body.merchantName ?? '').trim();
+  const receiverPhone = normalizePhone(String(req.body.receiverPhone ?? ''));
+  const receiverName =
+    typeof req.body.receiverName === 'string' && req.body.receiverName.trim()
+      ? req.body.receiverName.trim()
+      : receiverPhone;
+  const totalPrice = Math.max(0, Math.round(Number(req.body.totalPrice ?? 0)));
+  const notes = typeof req.body.notes === 'string' ? req.body.notes.trim() : '';
+
+  const loc =
+    driver.currentLocation?.lat != null && driver.currentLocation?.lng != null
+      ? { lat: driver.currentLocation.lat, lng: driver.currentLocation.lng }
+      : { lat: 33.3152, lng: 44.3661 };
+
+  const shipment = await ShipmentModel.create({
+    trackingCode,
+    ...(labelCode ? { labelCode } : {}),
+    senderId: new mongoose.Types.ObjectId(req.auth.userId),
+    driverId: driver._id,
+    pickup: {
+      city,
+      area: merchantName,
+      notes: `التاجر: ${merchantName}`,
+      location: loc,
+    },
+    dropoff: {
+      city,
+      area,
+      ...(street ? { street } : {}),
+      ...(notes ? { notes } : {}),
+      location: loc,
+    },
+    receiver: {
+      name: receiverName,
+      phone: receiverPhone,
+    },
+    package: {
+      type: 'small',
+      weightTier: 'medium',
+      description: [merchantName ? `التاجر: ${merchantName}` : '', notes].filter(Boolean).join(' — ') || undefined,
+      declaredValue: totalPrice,
+    },
+    service: 'standard',
+    pricing: {
+      base: totalPrice,
+      distance: 0,
+      surcharge: 0,
+      surge: 0,
+      total: totalPrice,
+      driverPayout: totalPrice,
+    },
+    payment: {
+      method: 'cash_on_delivery',
+      status: 'pending',
+    },
+    status: 'picked_up',
+    statusHistory: [
+      {
+        status: 'picked_up',
+        at: new Date(),
+        by: new mongoose.Types.ObjectId(req.auth.userId),
+      },
+    ],
+    pickupOtp: otpGenerator(),
+    deliveryOtp: otpGenerator(),
+    proofs: {},
+    etaMinutes: 30,
+  });
+
+  emitShipmentStatus(shipment.id, 'picked_up');
+  const enriched = await enrichShipmentDoc(shipment, { stripOtps: 'all' });
+  sendOk(res, { mode: 'created_and_picked_up', shipment: enriched }, 201);
 });

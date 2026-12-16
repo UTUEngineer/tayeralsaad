@@ -127,6 +127,7 @@ export function ActiveDeliveryTab() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [otp, setOtp] = useState("");
+  const [deliveryNote, setDeliveryNote] = useState("");
   const [busy, setBusy] = useState(false);
   const { delivery, advanceStep, clearDelivery } = useActiveDelivery();
   const [pickupPhoto, setPickupPhoto] = useState<string | null>(null);
@@ -187,25 +188,31 @@ export function ActiveDeliveryTab() {
 
   async function handlePrimary(step: DeliveryStep) {
     if (step === "picked_up") {
-      if (!pickupPhoto) return void toast.error(i18n.t("toasts.pickupPhotoRequired"));
-      if (otp.length !== 4) return void toast.error("أدخل رمز الاستلام من المرسل");
-      if (await send("pickup", async () => ({ otp, photoUrl: await upload(pickupPhoto) }))) {
+      const ok = await send("pickup", async () => {
+        const body: Record<string, string> = {};
+        if (otp.trim()) body.otp = otp.trim();
+        if (pickupPhoto) body.photoUrl = await upload(pickupPhoto);
+        return body;
+      });
+      if (ok) {
         setOtp("");
         advanceStep();
       }
       return;
     }
     if (step === "delivered") {
-      if (!podPhoto || !signature) return void toast.error(i18n.t("toasts.signaturePhotoRequired"));
-      if (otp.length !== 4) return void toast.error("أدخل رمز التسليم من المستلم");
-      const ok = await send("deliver", async () => ({
-        otp,
-        photoUrl: await upload(podPhoto),
-        signatureUrl: await upload(signature),
-      }));
+      const ok = await send("deliver", async () => {
+        const body: Record<string, string> = {};
+        if (otp.trim()) body.otp = otp.trim();
+        if (podPhoto) body.photoUrl = await upload(podPhoto);
+        if (signature) body.signatureUrl = await upload(signature);
+        if (deliveryNote.trim()) body.note = deliveryNote.trim();
+        return body;
+      });
       if (ok) {
         toast.success(i18n.t("toasts.deliveryCompleted"));
         setOtp("");
+        setDeliveryNote("");
         clearDelivery();
       }
       return;
@@ -392,7 +399,7 @@ export function ActiveDeliveryTab() {
                     ) : null}
                     {stepKey === "delivered" ? (
                       <div className="grid w-full gap-2 sm:max-w-xs">
-                        <Label>{t("driver.activeDelivery.podPhotoLabel")}</Label>
+                        <Label>{t("driver.activeDelivery.podPhotoLabel")} (اختياري)</Label>
                         <Input type="file" accept="image/*" onChange={onPodFile} />
                         {podPhoto ? (
                           <img
@@ -403,7 +410,7 @@ export function ActiveDeliveryTab() {
                         ) : null}
                         <Label className="flex items-center gap-2">
                           <PenLine className="h-4 w-4" aria-hidden />
-                          {t("driver.activeDelivery.signatureLabel")}
+                          {t("driver.activeDelivery.signatureLabel")} (اختياري)
                         </Label>
                         <Input type="file" accept="image/*" onChange={onSigFile} />
                         {signature ? (
@@ -413,10 +420,21 @@ export function ActiveDeliveryTab() {
                             className="max-h-20 rounded-md border"
                           />
                         ) : null}
+                        <Input
+                          placeholder="ملاحظة التسليم (اختياري)"
+                          value={deliveryNote}
+                          onChange={(e) => setDeliveryNote(e.target.value)}
+                        />
                       </div>
                     ) : null}
                     {stepKey === "picked_up" || stepKey === "delivered" ? (
-                      <Input inputMode="numeric" maxLength={4} placeholder="رمز OTP" value={otp} onChange={(e) => setOtp(e.target.value.trim())} />
+                      <Input
+                        inputMode="numeric"
+                        maxLength={4}
+                        placeholder="رمز OTP (اختياري)"
+                        value={otp}
+                        onChange={(e) => setOtp(e.target.value.trim())}
+                      />
                     ) : null}
                     {stepKey !== "navigate_pickup" && stepKey !== "navigate_delivery" ? (
                       <Button

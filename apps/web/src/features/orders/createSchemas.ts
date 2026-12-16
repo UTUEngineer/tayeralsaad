@@ -39,6 +39,7 @@ export const createShipmentInputSchema = quoteInputSchema.extend({
   }),
   paymentMethod: z.enum(["cash_on_delivery", "zaincash", "fastpay", "fib", "asia_hawala"]),
   driverId: z.string().optional(),
+  labelCode: z.string().trim().optional(),
 });
 
 export const quoteResultSchema = z.object({

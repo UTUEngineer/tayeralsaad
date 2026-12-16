@@ -22,6 +22,21 @@ const config: ExpoConfig = {
     'expo-localization',
     'expo-notifications',
     [
+      'expo-splash-screen',
+      {
+        image: './assets/splash.png',
+        backgroundColor: '#F8F3EA',
+        imageWidth: 200,
+      },
+    ],
+    [
+      'expo-camera',
+      {
+        cameraPermission:
+          'Tayr Al-Saad uses the camera to scan pre-printed QR/Barcode parcel stickers.',
+      },
+    ],
+    [
       'expo-location',
       {
         locationWhenInUsePermission:

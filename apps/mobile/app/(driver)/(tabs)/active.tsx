@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 
 import { useTranslation } from 'react-i18next';
 
-import { Alert, Modal, ScrollView, Text, View } from 'react-native';
+import { Alert, Modal, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { formatIQD } from '@tayralsaad/utils';
 import i18next from 'i18next';
@@ -52,6 +52,7 @@ export default function DriverActiveScreen() {
 
   const [modal, setModal] = useState<TripModal>(null);
   const [otp, setOtp] = useState('');
+  const [deliveryNote, setDeliveryNote] = useState('');
   const [pickupPhotoUri, setPickupPhotoUri] = useState<string | null>(null);
   const [deliveryPhotoUri, setDeliveryPhotoUri] = useState<string | null>(null);
   const [sigUri, setSigUri] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export default function DriverActiveScreen() {
   function closeTripModal() {
     setModal(null);
     setOtp('');
+    setDeliveryNote('');
     setPickupPhotoUri(null);
     setDeliveryPhotoUri(null);
     setSigUri(null);
@@ -93,10 +95,12 @@ export default function DriverActiveScreen() {
   }
 
   async function runPickup() {
-    if (!pickupPhotoUri || otp.length !== 4) return;
     try {
-      const photoUrl = await uploadShipmentPhoto(pickupPhotoUri);
-      await confirmP.mutateAsync({ otp, photoUrl });
+      const photoUrl = pickupPhotoUri ? await uploadShipmentPhoto(pickupPhotoUri) : undefined;
+      await confirmP.mutateAsync({
+        ...(otp.trim() ? { otp: otp.trim() } : {}),
+        ...(photoUrl ? { photoUrl } : {}),
+      });
       closeTripModal();
     } catch (e: unknown) {
       const msg = e instanceof HttpApiError ? (locale === 'en' ? e.messageEn : e.message) : t('errors.UNKNOWN');
@@ -115,12 +119,15 @@ export default function DriverActiveScreen() {
   }
 
   async function runDelivery() {
-    if (!deliveryPhotoUri || otp.length !== 4) return;
     try {
-      const photoUrl = await uploadShipmentPhoto(deliveryPhotoUri);
-      let signatureUrl: string | undefined;
-      if (sigUri) signatureUrl = await uploadShipmentPhoto(sigUri);
-      await confirmD.mutateAsync({ otp, photoUrl, ...(signatureUrl ? { signatureUrl } : {}) });
+      const photoUrl = deliveryPhotoUri ? await uploadShipmentPhoto(deliveryPhotoUri) : undefined;
+      const signatureUrl = sigUri ? await uploadShipmentPhoto(sigUri) : undefined;
+      await confirmD.mutateAsync({
+        ...(otp.trim() ? { otp: otp.trim() } : {}),
+        ...(photoUrl ? { photoUrl } : {}),
+        ...(signatureUrl ? { signatureUrl } : {}),
+        ...(deliveryNote.trim() ? { note: deliveryNote.trim() } : {}),
+      });
       closeTripModal();
     } catch (e: unknown) {
       const msg = e instanceof HttpApiError ? (locale === 'en' ? e.messageEn : e.message) : t('errors.UNKNOWN');
@@ -253,14 +260,16 @@ export default function DriverActiveScreen() {
       <Modal visible={modal === 'pickup'} animationType="slide" transparent>
         <View className="flex-1 justify-end bg-black/50 px-4 pb-10 pt-20">
           <View className="rounded-3xl bg-bg p-6">
-            <Text className="text-lg font-semibold text-ink">{t('driver.enterOtpPickup')}</Text>
+            <Text className="text-lg font-semibold text-ink">
+              {locale === 'en' ? 'Confirm Pickup (OTP & photo optional)' : 'تأكيد الاستلام (الرمز والصورة اختيارية)'}
+            </Text>
             <OtpDigits value={otp} onChange={setOtp} />
             <Button variant="secondary" containerClassName="mb-4" onPress={() => void capturePickupPhoto()}>
-              {pickupPhotoUri ? `✓ ${t('driver.capturePhoto')}` : t('driver.capturePhoto')}
+              {pickupPhotoUri ? `✓ ${t('driver.capturePhoto')}` : `${t('driver.capturePhoto')} (${locale === 'en' ? 'Optional' : 'اختياري'})`}
             </Button>
             <Button
               loading={confirmP.isPending}
-              disabled={otp.length !== 4 || !pickupPhotoUri || confirmP.isPending}
+              disabled={confirmP.isPending}
               onPress={() => void runPickup()}
             >
               {t('common.confirm')}
@@ -275,10 +284,27 @@ export default function DriverActiveScreen() {
       <Modal visible={modal === 'delivery'} animationType="slide" transparent>
         <View className="flex-1 justify-end bg-black/50 px-4 pb-10 pt-12">
           <ScrollView className="max-h-[80%] rounded-3xl bg-bg p-6">
-            <Text className="text-lg font-semibold text-ink">{t('driver.enterOtpDrop')}</Text>
+            <Text className="text-lg font-semibold text-ink">
+              {locale === 'en' ? 'Confirm Delivery (OTP, photo & note optional)' : 'إتمام التسليم (الرمز والصورة والملاحظة اختيارية)'}
+            </Text>
             <OtpDigits value={otp} onChange={setOtp} />
+            <TextInput
+              value={deliveryNote}
+              onChangeText={setDeliveryNote}
+              placeholder={locale === 'en' ? 'Delivery note (optional)' : 'ملاحظة التسليم (اختياري)'}
+              placeholderTextColor="#94A3B8"
+              style={{
+                borderWidth: 1,
+                borderColor: '#CBD5E1',
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                marginBottom: 12,
+                color: '#0F172A',
+              }}
+            />
             <Button variant="secondary" containerClassName="mb-3" onPress={() => void captureDeliveryPhoto()}>
-              {deliveryPhotoUri ? `✓ ${t('driver.capturePhoto')}` : t('driver.capturePhoto')}
+              {deliveryPhotoUri ? `✓ ${t('driver.capturePhoto')}` : `${t('driver.capturePhoto')} (${locale === 'en' ? 'Optional' : 'اختياري'})`}
             </Button>
             <Button
               variant="secondary"
@@ -292,10 +318,10 @@ export default function DriverActiveScreen() {
             </Button>
             <Button
               loading={confirmD.isPending}
-              disabled={otp.length !== 4 || !deliveryPhotoUri || confirmD.isPending}
+              disabled={confirmD.isPending}
               onPress={() => void runDelivery()}
             >
-              {t('common.confirm')}
+              {locale === 'en' ? 'Complete Delivery' : 'إتمام التسليم'}
             </Button>
             <Button variant="ghost" containerClassName="mt-3" onPress={closeTripModal}>
               {t('common.cancel')}

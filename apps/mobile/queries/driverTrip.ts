@@ -26,7 +26,7 @@ export function useArrivedPickupMutation(shipmentId: string) {
 export function useConfirmPickupMutation(shipmentId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { otp: string; photoUrl: string }) => {
+    mutationFn: async (body: { otp?: string; photoUrl?: string }) => {
       const res = await api.post(`/shipments/${shipmentId}/pickup`, body);
       return unwrapResponse<Shipment>(res.data as never);
     },
@@ -48,7 +48,7 @@ export function useArrivedDropMutation(shipmentId: string) {
 export function useConfirmDeliveryMutation(shipmentId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { otp: string; photoUrl: string; signatureUrl?: string }) => {
+    mutationFn: async (body: { otp?: string; photoUrl?: string; signatureUrl?: string; note?: string }) => {
       const res = await api.post(`/shipments/${shipmentId}/deliver`, body);
       return unwrapResponse<Shipment>(res.data as never);
     },
